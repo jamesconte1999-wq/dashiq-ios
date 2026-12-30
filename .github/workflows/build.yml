@@ -14,7 +14,7 @@ jobs:
       - name: Check Swift syntax and run offer fixtures
         run: |
           swiftc -frontend -parse DashIQ/*.swift
-          swiftc DashIQ/Offer.swift tests/main.swift -o /tmp/dashiq-tests
+          swiftc DashIQ/Offer.swift DashIQ/Atlas.swift tests/main.swift -o /tmp/dashiq-tests
           /tmp/dashiq-tests
   build:
     runs-on: xcode-27
@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Test offer parser
-        run: swiftc DashIQ/Offer.swift tests/main.swift -o /tmp/dashiq-tests && /tmp/dashiq-tests
+        run: swiftc DashIQ/Offer.swift DashIQ/Atlas.swift tests/main.swift -o /tmp/dashiq-tests && /tmp/dashiq-tests
       - name: Generate icon and project
         run: |
           python3 scripts/icon.py

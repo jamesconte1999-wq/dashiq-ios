@@ -142,7 +142,7 @@ extension Dashboard {
         var o = input
         if accepted && book.start == nil { begin() }
         o.date = Date(); o.accepted = accepted
-        book.offers.append(o); book.save(); reset()
+        book.offers.append(o); book.syncIdle(o.date,area:area); book.save(); reset()
         if accepted { tab = 0 } else { notice = "Decline logged." }
     }
     func announce() {

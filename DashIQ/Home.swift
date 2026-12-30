@@ -3,16 +3,15 @@ import Charts
 
 extension Dashboard {
     var home: some View {
-        page("DashIQ") {
+        page("DashIQ",incoming:capture.readings.first?.id) {
             if #available(iOS 27.0, *) {
                 layoutPicker
                 if layout != .shift { liveDashboard }
             }
-            TimelineView(.periodic(from:.now,by:15)) { context in
-                summary(context.date)
+            if layout == .shift {
+                TimelineView(.periodic(from:.now,by:15)) { context in summary(context.date) }
+                if #available(iOS 27.0, *) { liveDashboard }
             }
-            if #available(iOS 27.0, *), layout == .shift { liveDashboard }
-            if legacyReturn { dasherButton }
             if book.start == nil {
                 Action("Start shift","play.fill",primary:false) { begin() }
             } else {
@@ -27,6 +26,14 @@ extension Dashboard {
                     Action("Complete delivery","checkmark.circle.fill") { editing = o }
                 }
             }
+            TimelineView(.periodic(from:.now,by:30)) { context in
+                ShiftMap(book:$book,area:$area,speed:bike ? bikeSpeed : carSpeed,
+                         extra:extraDistance,now:context.date,occupied:!pending.isEmpty)
+            }
+            if layout != .shift {
+                TimelineView(.periodic(from:.now,by:15)) { context in summary(context.date) }
+            }
+            if legacyReturn { dasherButton }
             if bike {
                 TimelineView(.periodic(from:.now,by:60)) { context in rental(context.date) }
             }

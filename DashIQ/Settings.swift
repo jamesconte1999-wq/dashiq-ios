@@ -9,6 +9,10 @@ extension Dashboard {
                     layoutPicker
                     Text("Focus shows the newest offer first. Compare shows up to four recent scans. Shift puts earnings and your daily goal first.").font(.footnote)
                 }
+                Section("Shift map") {
+                    Text("Start a shift to count idle time in the selected area. Pause idle for breaks and end your shift when offline. Accepting a trip in DashIQ stops the timer until completion. Locate centres the map only. Switch areas manually when you move.").font(.footnote)
+                    Text("Choose a pin to compare platforms. Rates use logged offers per waiting hour in matching weekday and two-hour windows from the last 12 weeks. Nearby suggestions compare the next 30 minutes after approximate travel.").font(.footnote)
+                }
                 Section("Optional shortcut") {
                     Text("Create DashIQ Scan in Apple Shortcuts: Take Screenshot → Extract Text from Image (Screenshot) → URL Encode (Text from Image) → Text (dashiq://offer?text= followed by URL Encoded Text) → Open URLs (Text). Assign to AssistiveTouch. This opens native DashIQ and analyses immediately, even without a shift or Photos access. Check the result before deciding in Dasher.").font(.footnote)
                 }
@@ -56,7 +60,7 @@ extension Dashboard {
                     Button("Count promo from now") { promoStart = Date().timeIntervalSince1970 }
                     Text(promoStart == 0 ? "Currently counting all logged completions." : "Counting since " + Date(timeIntervalSince1970:promoStart).formatted()).font(.footnote)
                 }
-                Section("DashIQ 0.3 · Build 10") {
+                Section("DashIQ 0.3 · Build 11") {
                     Text("Independent of DoorDash, Uber and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No screen images or full OCR transcripts are saved. Logged trips include the pickup names you keep.").font(.footnote)
                 }
             }.navigationTitle("Settings").tint(lime)

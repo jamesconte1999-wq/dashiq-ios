@@ -100,3 +100,44 @@ let remaining = LiveReading.visible(four,now:now,logged:[door2.id.uuidString,doo
 precondition(remaining.count == 2 && LiveReading.focus(remaining,now:now,occupied:false).count == 1)
 precondition(LiveReading.visible(four,now:now.addingTimeInterval(60),logged:[]).isEmpty)
 print("Cross-platform comparison, four offers, logged and stale scans passed")
+
+let stamp = ISO8601DateFormatter().date(from:"2026-12-16T08:30:00Z")!
+var idleClock = IdleClock()
+idleClock.sync(now:stamp,area:"Chatswood",working:true,occupied:false)
+idleClock.sync(now:stamp.addingTimeInterval(600),area:"North",working:true,occupied:false)
+idleClock.sync(now:stamp.addingTimeInterval(900),area:"North",working:true,occupied:true)
+precondition(idleClock.since == nil && idleClock.spans.count == 2)
+idleClock.sync(now:stamp.addingTimeInterval(1800),area:"North",working:true,occupied:false)
+idleClock.paused = true
+idleClock.sync(now:stamp.addingTimeInterval(2100),area:"North",working:true,occupied:false)
+precondition(idleClock.minutes(from:stamp,to:stamp.addingTimeInterval(2800)) == 20)
+let clockCopy = try JSONDecoder().decode(IdleClock.self,from:JSONEncoder().encode(idleClock))
+precondition(clockCopy.paused && clockCopy.spans.first?.area == "chatswood")
+
+let startSlot = Calendar.current.date(bySettingHour:12,minute:0,second:0,of:stamp)!
+let earlier = Calendar.current.date(byAdding:.day,value:-7,to:startSlot)!
+let anchor = startSlot.addingTimeInterval(2400)
+let intervals = ["north","chatswood"].flatMap { name in
+    [earlier,startSlot].map { IdleSpan(area:name,start:$0,end:$0.addingTimeInterval(1800)) }
+}
+let entries = (1...6).map { i in
+    Offer(date:startSlot.addingTimeInterval(Double(i*100)),pay:12,km:2,minutes:15,accepted:true,completed:true,area:"North",cost:1,wait:4,platform:i == 1 ? .uber : .doorDash)
+}
+let north = LocalDemand(name:"North",offers:entries,spans:intervals,now:anchor)
+let south = LocalDemand(name:"Chatswood",offers:entries,spans:intervals,now:anchor)
+precondition(north.prediction(anchor).rate == 6 && south.prediction(anchor).rate == 0)
+precondition(north.prediction(anchor.addingTimeInterval(7200)).rate == nil)
+precondition(north.stats.meanWait == 4 && north.stats.hourly == 44 && north.stats.platform(.uber).net == 11)
+let origin = AreaPin(area:"Chatswood",location:.chatswood)
+let nearby = AreaPin(area:"North",location:Point(lat:-33.79,lon:151.181))
+func relocation(_ minutes:Double,_ occupied:Bool) -> PositionTip? {
+    PositionTip.choose(origin:origin,pins:[origin,nearby],demand:["north":north,"chatswood":south],at:anchor,idle:minutes,speed:18,extra:0.2,occupied:occupied)
+}
+precondition(relocation(9,false) == nil && relocation(15,true) == nil && relocation(10,false)?.pin.id == nearby.id)
+let sampleWeather = #"{"properties":{"timeseries":[{"time":"2026-12-16T08:00:00Z","data":{"instant":{"details":{"air_temperature":23.1,"wind_speed":5}},"next_1_hours":{"details":{"precipitation_amount":0.7}}}}]}}"#
+let weatherDecoder = JSONDecoder()
+weatherDecoder.dateDecodingStrategy = .iso8601
+let report = try weatherDecoder.decode(LocalForecast.self,from:Data(sampleWeather.utf8))
+precondition(report.current(stamp)?.wind == 18 && report.current(stamp)?.rain == 0.7)
+precondition(report.current(stamp.addingTimeInterval(3600)) == nil)
+print("Map history, idle clock, quiet windows, location comparison and forecast decoding passed")

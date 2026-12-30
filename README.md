@@ -1,12 +1,21 @@
 # DashIQ · 0.3.0
 ![Focus, Compare and Shift dashboard design concepts](DashIQ-Options.png)
 
-Independent offline delivery journal for iPhone, iOS 17 or later. No account, paid API or location access required. Optional Shortcuts integration for one-tap scan. No connection to DoorDash or Lime.
+Independent local delivery journal for iPhone, iOS 17 or later. No account, paid API or location access required. Optional Shortcuts integration for one-tap scan. No connection to DoorDash or Lime.
 
 ## Install on Windows
 In GitHub Actions open the successful Build DashIQ iOS run, download DashIQ-iOS and extract DashIQ.ipa. Sign locally with a trusted installer such as [iLoader](https://iloader.app/). Connect and trust your unlocked iPhone, import the IPA, and follow developer trust and Developer Mode prompts. Never put credentials or pairing files in GitHub or chat. Free signing typically needs refreshing every seven days. Keep the same signing account and bundle identifier and install over an existing copy to preserve local data. The old v0.2 snapshot is left untouched. Use backup/v0.2.0 to rebuild the previous version.
 
-## Live offers · Build 10 beta
+## Shift map
+Home starts at Chatswood. Pin area lets you choose a name, find it with Apple Maps or position the crosshair manually. Saving selects the area. Use the area menu or tap a marker and Wait here when you move. Locate is optional, uses one foreground fix and only centres the map. No background route tracking. A pin represents the selected waiting zone, not the exact location of each offer. A fresh install starts without sample demand.
+
+- Start a shift. Pause idle for breaks. The waiting clock runs between logged trips, including periods without offers. Log accepts and declines consistently. Complete trips to restart the clock, and end your shift when offline. Time spent on break still counts in the overall shift clock.
+- Offers and Earnings use the last 84 days of logged activity grouped by area. Circles show relative intensity and do not imply a precise boundary. Net is completed pay minus variable travel costs, before pass costs and tax. Compare DoorDash and Uber Eats on the selected area.
+- Pickups → Pin pickup links a restaurant to the current waiting area. Choose its logged name and check the branch before saving. Pickup markers summarise trips containing that name. A multi-restaurant trip contributes full figures to each merchant, so never sum the merchant rows.
+- Select weekday and two-hour block for personal estimates. Each needs at least 30 minutes across two dates. The denominator includes quiet waiting periods. These are logged offers per waiting hour, not live platform data. After ten minutes idle, the app compares areas within 5 km with at least three logged offers in the same slot. A suggestion requires at least half an extra expected offer over 30 minutes after modelled travel, up to 15 minutes away. Travel uses centre distance, extra distance and your speed. Actual routes and demand can differ.
+- Weather is optional. It fetches the current forecast hour from MET Norway using area coordinates rounded to 0.01 degrees, refreshes in the foreground and respects response caching. Rain is forecast precipitation for that hour. Wind is converted from m/s to km/h. [MET Norway](https://api.met.no/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map tiles and searches use Apple services. Your ledger remains local. Saved pins can be removed from the selected marker menu.
+
+## Live offers · Build 11 beta
 
 Requires Xcode 27 and a physical iPhone on iOS 27 or newer for display capture. Earlier versions retain Analyse and manual entry. On Home, enable Speak verdicts if desired, tap Start display capture and approve full display in the system picker. Switch to the driver app to expose an offer. No Photos or Shortcuts setup is required. Only visible content is available. Other apps and notifications may be visible to the scanner. Stop before opening private content. Stop from Home or iOS screen sharing controls. Ending the shift also requests capture stop.
 

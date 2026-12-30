@@ -38,6 +38,13 @@ func clock(_ seconds: Double) -> String {
 
 struct Ledger: Codable {
     var offers: [Offer] = []
+    var idle:IdleClock?
+    var mapPins:[AreaPin]?
+    mutating func syncIdle(_ now:Date,area:String) {
+        var clock = idle ?? IdleClock()
+        clock.sync(now:now,area:area,working:start != nil,occupied:offers.contains { $0.accepted && !$0.completed })
+        idle = clock
+    }
     var start: Date?
     var sessions: [Session] = []
     var passes: [Pass] = []
@@ -124,7 +131,12 @@ struct Dashboard: View {
     var bike: Bool { vehicle == "E-bike" }
     var pending: [Offer] { book.offers.filter { $0.accepted && !$0.completed } }
     var done: [Offer] { book.offers.filter { $0.completed } }
-    func begin() { book.begin(Date(),fee:bike ? passCost : 0); book.save() }
+    func begin() {
+        let now = Date()
+        book.begin(now,fee:bike ? passCost : 0)
+        book.syncIdle(now,area:area)
+        book.save()
+    }
     var body: some View {
         TabView(selection:$tab) {
             home.tabItem { Label("Home",systemImage:"bolt.fill") }.tag(0)
@@ -137,7 +149,7 @@ struct Dashboard: View {
         } message: { Text("Create a shortcut named Back to Dasher with Open App set to Dasher, or use the app switcher.") }
         .sheet(item:$editing) { offer in
             Finish(offer:offer) { value in
-                if let i = book.offers.firstIndex(where: { $0.id == value.id }) { book.offers[i] = value; book.save() }
+                if let i = book.offers.firstIndex(where: { $0.id == value.id }) { book.offers[i] = value; book.syncIdle(Date(),area:area); book.save() }
             }
         }
         .sheet(isPresented:$passSheet) {
@@ -151,13 +163,16 @@ struct Dashboard: View {
         .alert("End shift?",isPresented:$confirmEnd) {
             Button("End shift") {
                 if let start = book.start { book.sessions.append(Session(start:start,end:Date())) }
-                capture.stop(); book.start = nil; book.save()
+                capture.stop(); book.start = nil; book.syncIdle(Date(),area:area); book.save()
             }
             Button("Cancel",role:.cancel) {}
         } message: { Text("Your earnings and history will stay on this phone. Pending offers stay open.") }
         .alert("Delete this entry?",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } })) {
-            Button("Delete", role:.destructive) { book.offers.removeAll { $0.id == deleting?.id }; book.save() }
+            Button("Delete", role:.destructive) { book.offers.removeAll { $0.id == deleting?.id }; book.syncIdle(Date(),area:area); book.save() }
             Button("Cancel", role:.cancel) {}
+        }
+        .onChange(of:area,initial:true) { _,name in
+            if book.start != nil { book.syncIdle(Date(),area:name); book.save() }
         }
         .onReceive(capture.detected) { reading in speakLive(reading) }
         .onChange(of:voice) { _, on in if !on { capture.mute(); speech.stopSpeaking(at:.immediate) } }
@@ -236,7 +251,8 @@ func stat(_ name:String,_ value:String,_ color:Color = .primary) -> some View {
         Text(value).font(.title3.bold().monospacedDigit()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.55)
     }.frame(maxWidth:.infinity,alignment:.leading)
 }
-func page<C:View>(_ title:String, @ViewBuilder content:() -> C) -> some View {
+func page<C:View>(_ title:String, incoming:UUID? = nil, @ViewBuilder content:() -> C) -> some View {
+    ScrollViewReader { reader in
     ScrollView {
         VStack(alignment:.leading,spacing:15) {
             HStack {
@@ -244,10 +260,12 @@ func page<C:View>(_ title:String, @ViewBuilder content:() -> C) -> some View {
                 Text(title).font(.title.bold()).tracking(-0.8)
                 Spacer()
                 Text("DASHIQ").font(.caption2.bold()).tracking(2).foregroundStyle(.secondary)
-            }.padding(.vertical,5)
+            }.padding(.vertical,5).id("pageTop")
             content()
         }.padding(.horizontal,17).padding(.vertical,14)
     }.scrollDismissesKeyboard(.immediately)
      .background(LinearGradient(colors:[palette(0x18231E,0xE7EFE9),ink,ink],startPoint:.topLeading,endPoint:.center).ignoresSafeArea())
      .toolbarBackground(ink,for:.tabBar).toolbarBackground(.visible,for:.tabBar)
+     .onChange(of:incoming) { _,new in if new != nil { reader.scrollTo("pageTop",anchor:.top) } }
+    }
 }
