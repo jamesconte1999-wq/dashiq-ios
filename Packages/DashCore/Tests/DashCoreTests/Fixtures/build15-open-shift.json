@@ -1,0 +1,55 @@
+{
+  "offers": [
+    {
+      "id": "74462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820320000,
+      "pay": 14.2,
+      "km": 3.8,
+      "minutes": 21,
+      "accepted": true,
+      "completed": true,
+      "venue": "I Love Pizza",
+      "area": "Chatswood",
+      "vehicle": "E-bike",
+      "finished": 820320600,
+      "platform": "DoorDash",
+      "seenAt": 820319980,
+      "acceptedArea": "Chatswood",
+      "deliveredArea": "Artarmon"
+    }
+  ],
+  "idle": {
+    "spans": [
+      {
+        "area": "chatswood",
+        "start": 820319000,
+        "end": 820319980
+      }
+    ],
+    "since": 820320700,
+    "area": "chatswood",
+    "paused": false
+  },
+  "mapPins": [
+    {
+      "id": "84462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "area": "Chatswood",
+      "location": {
+        "lat": -33.797,
+        "lon": 151.181
+      }
+    }
+  ],
+  "scans": [
+    {
+      "source": "open-scan",
+      "time": 820320800,
+      "area": "Chatswood",
+      "platform": "Uber Eats"
+    }
+  ],
+  "start": 820318800,
+  "sessions": [],
+  "passes": [],
+  "expenses": []
+}

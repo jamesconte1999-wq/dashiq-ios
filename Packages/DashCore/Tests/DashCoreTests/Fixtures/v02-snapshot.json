@@ -1,0 +1,32 @@
+{
+  "offers": [
+    {
+      "id": "A4462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 819441600,
+      "pay": 12.5,
+      "km": 3.4,
+      "minutes": 19,
+      "accepted": true,
+      "completed": true
+    },
+    {
+      "id": "B4462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 819443400,
+      "pay": 7.0,
+      "km": 5.2,
+      "minutes": 26,
+      "accepted": false,
+      "completed": false
+    },
+    {
+      "id": "c4462840-ac25-4fdd-ab04-0d4a64a20ae2",
+      "date": 819448000,
+      "pay": 9,
+      "km": 2,
+      "minutes": 14,
+      "accepted": true,
+      "completed": false
+    }
+  ],
+  "start": 819439200
+}
