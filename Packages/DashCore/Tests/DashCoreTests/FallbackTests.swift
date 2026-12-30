@@ -81,9 +81,10 @@ import Testing
 
     @Test func theSameFrameIsNotCountedTwice() {
         var frames = DistinctFrames()
-        #expect(frames.accept(1))
-        #expect(!frames.accept(1))
-        #expect(frames.accept(2))
+        let first = frames.accept(1)
+        let again = frames.accept(1)
+        let next = frames.accept(2)
+        #expect(first && !again && next)
     }
 
     @Test func lookingAwayDoesNotAnnounceTheSameOfferAgain() {
@@ -101,8 +102,9 @@ import Testing
     @Test func fastFallbackRereadsAnUnchangedScreen() {
         var policy = SamplingPolicy()
         let quiet = [UInt8](repeating: 40, count: 288)
-        #expect(policy.shouldRead(at: 0, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false))
-        #expect(!policy.shouldRead(at: 0.4, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false))
-        #expect(policy.shouldRead(at: 0.4, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false, fallback: true))
+        let start = policy.shouldRead(at: 0, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false)
+        let still = policy.shouldRead(at: 0.4, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false)
+        let fallback = policy.shouldRead(at: 0.4, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false, fallback: true)
+        #expect(start && !still && fallback)
     }
 }
