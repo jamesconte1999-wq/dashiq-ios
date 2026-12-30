@@ -56,17 +56,14 @@ struct Dashboard: View {
     private var speed: Double { vehicle == "Car" ? carSpeed : bikeSpeed }
     private var todayOffers: [Offer] { store.offers.filter { Calendar.current.isDateInToday($0.date) && $0.completed } }
     private var todayTotal: Double { todayOffers.reduce(0) { $0 + $1.pay } }
-    private func netPay(_ offer: Offer) -> Double { offer.pay - offer.km * (1 + extraDistance) * rate }
-    private func netHourly(_ offer: Offer) -> Double { netPay(offer) * 60 / offer.minutes }
-    private func verdict(_ offer: Offer) -> String {
-        if netHourly(offer) >= target && offer.perKM >= minimumPayPerKM { return "STRONG OFFER" }
-        if netHourly(offer) >= target * 0.8 && offer.perKM >= minimumPayPerKM * 0.8 { return "BORDERLINE" }
-        return "BELOW TARGET"
-    }
+    private var model: ProfitModel { ProfitModel(speed: speed, wait: pickupWait, extraDistance: extraDistance, costPerKM: rate, target: target, minPayPerKM: minimumPayPerKM) }
+    private func netPay(_ offer: Offer) -> Double { model.netPay(offer) }
+    private func netHourly(_ offer: Offer) -> Double { model.netHourly(offer) }
+    private func verdict(_ offer: Offer) -> String { model.verdict(offer) }
     private func verdictColor(_ offer: Offer) -> Color { verdict(offer) == "STRONG OFFER" ? lime : verdict(offer) == "BORDERLINE" ? .yellow : .orange }
     private func estimateTime() {
         guard let distance = Double(km), distance.isFinite, distance > 0, distance <= 1000 else { return }
-        mins = String(Int(ceil(distance * (1 + extraDistance) / max(1, speed) * 60 + pickupWait)))
+        mins = String(Int(model.minutes(for: distance)))
         estimatedTime = true
     }
     private var current: Offer? {
@@ -90,7 +87,7 @@ struct Dashboard: View {
     }
     private func page<C: View>(_ title: String, subtitle: String, @ViewBuilder content: () -> C) -> some View {
         ScrollView { VStack(alignment: .leading, spacing: 18) {
-            HStack { Image(systemName: "bolt.fill").foregroundStyle(lime); Text("dashiq.").font(.system(size: 30, weight: .heavy, design: .rounded)); Spacer(); Text("NATIVE / 02").font(.caption2.monospaced()).foregroundStyle(.secondary) }
+            HStack { Image(systemName: "bolt.fill").foregroundStyle(lime); Text("dashiq.").font(.system(size: 30, weight: .heavy, design: .rounded)); Spacer(); Text("NATIVE / 03").font(.caption2.monospaced()).foregroundStyle(.secondary) }
             Text(subtitle).font(.caption2.weight(.semibold)).tracking(2).foregroundStyle(lime)
             Text(title).font(.largeTitle.bold())
             content()
@@ -178,6 +175,12 @@ struct Dashboard: View {
                 Text("Car moving speed: \(Int(carSpeed)) km/h"); Slider(value: $carSpeed, in: 10...60, step: 1)
                 Text("Pickup / handoff buffer: \(Int(pickupWait)) min"); Slider(value: $pickupWait, in: 1...20, step: 1)
                 Text("Extra travel allowance: \(Int(extraDistance * 100))%"); Slider(value: $extraDistance, in: 0...1, step: 0.05)
+            }
+            card {
+                Text("QUICK SCAN SHORTCUT").font(.caption.bold()).foregroundStyle(lime)
+                Text("In Shortcuts, combine Take Screenshot → Analyse DashIQ Offer → Speak Text. Assign the shortcut to AssistiveTouch if available.").font(.subheadline)
+                Text("Use while stopped. The shortcut analyses only the image you explicitly supply; it never accepts or declines offers.").font(.caption).foregroundStyle(.secondary)
+                Link("Open Shortcuts", destination: URL(string: "shortcuts://")!).foregroundStyle(lime)
             }
             card { Toggle("Voice feedback when logging", isOn: $voice); Stepper("Prior completed deliveries: \(priorDeliveries)", value: $priorDeliveries, in: 0...100000); Text("All records stay on this device. Estimates are not guaranteed DoorDash payouts. Operate only when safely stopped.").font(.caption).foregroundStyle(.secondary) }
         }
