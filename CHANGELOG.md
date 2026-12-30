@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+**Return to DashIQ**
+- Control Centre, Lock Screen, Focus and Shortcuts can open the live cockpit and current offer. Automatic return after a driver app still stays quiet during a delivery.
+- Dynamic Island and Lock Screen Live Activity stay up mid-delivery and show merchant, pay and stage, with tap to return.
+- Home Screen and Lock Screen widgets show the current offer when shared data is available, otherwise a tap-to-return state. Live offer data uses an optional App Group; iLoader may remap or skip that group on a free Apple Account.
+
 ## 1.0.0 (16), 30 December 2026
 
 Rebuilt from the ground up. Existing history, passes, settings and home pin are imported.

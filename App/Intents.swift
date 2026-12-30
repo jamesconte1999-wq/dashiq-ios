@@ -30,6 +30,7 @@ struct ReturnIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult {
         AppModel.shared.leftDriverApp()
         guard AppModel.shared.shouldReturn, systemContext.currentMode.canContinueInForeground else { return .result() }
+        ResumeCockpit.request()
         try? await continueInForeground(alwaysConfirm: false)
         return .result()
     }
@@ -56,10 +57,18 @@ struct OnShiftIntent: AppIntent {
     @MainActor func perform() async throws -> some IntentResult & ReturnsValue<Bool> { .result(value: AppModel.shared.onShift && !AppModel.shared.isPaused) }
 }
 
+/// Lets a Focus keep DashIQ reachable. It does not change shift behaviour.
+struct DashIQFocusFilter: SetFocusFilterIntent {
+    static let title: LocalizedStringResource = "DashIQ"
+    static let description = IntentDescription("Keeps Return to DashIQ available from this Focus.")
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "DashIQ") }
+    func perform() async throws -> some IntentResult { .result() }
+}
+
 struct DashIQShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: StartShiftIntent(), phrases: ["Start my \(.applicationName) shift", "Start a shift in \(.applicationName)"], shortTitle: "Start shift", systemImageName: "play.fill")
         AppShortcut(intent: EndShiftIntent(), phrases: ["End my \(.applicationName) shift"], shortTitle: "End shift", systemImageName: "stop.fill")
-        AppShortcut(intent: OpenCockpitIntent(), phrases: ["Open \(.applicationName)"], shortTitle: "Open live map", systemImageName: "map.fill")
+        AppShortcut(intent: OpenCockpitIntent(), phrases: ["Open \(.applicationName)", "Return to \(.applicationName)", "Open the live offer in \(.applicationName)"], shortTitle: "Return to DashIQ", systemImageName: "arrow.uturn.backward")
     }
 }

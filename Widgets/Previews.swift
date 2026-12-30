@@ -18,7 +18,7 @@ private extension ShiftAttributes.ContentState {
     )
     static let sampleTrip = ShiftAttributes.ContentState(
         phase: .trip, tone: .calm, symbol: "bicycle",
-        headline: "Ride to pickup", detail: "Lane Cove Chinese Kitchen",
+        headline: "Lane Cove Chinese Kitchen", detail: "To pickup · Tap to return",
         figure: "$14.75", earned: "$41.55", since: Date().addingTimeInterval(-380), until: nil
     )
 }

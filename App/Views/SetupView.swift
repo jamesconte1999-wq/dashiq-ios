@@ -38,7 +38,7 @@ struct SetupView: View {
                     Toggle("Say when a verdict changes", isOn: $model.preferences.speakUpdates).disabled(!model.preferences.speak)
                     Toggle("Ask when unsure what happened", isOn: $model.preferences.nudges)
                     Toggle("Dynamic Island and Lock Screen", isOn: $model.preferences.liveActivity)
-                }
+                } footer: { Text("Add the DashIQ widget to the Home Screen or Lock Screen. One tap returns to the live offer. If iLoader cannot share widget data, the widget still opens DashIQ and the Dynamic Island still shows the offer.") }
                 Section { privacy } header: { Text("Location and network") } footer: { Text("Weather gets your position rounded to about 1 km. Restaurant search sends only the restaurant's name to Apple. Nothing else leaves this phone.") }
                 Section("Appearance") { Picker("Theme", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue).tag($0) } } }
                 Section("Extras") {
