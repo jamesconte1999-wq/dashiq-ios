@@ -174,3 +174,9 @@ let fromHome = ReturnRange(home:origin.location,start:origin.location,trip:linke
 precondition(fromHome.lowMinutes == 0 && fromHome.highMinutes > 0)
 precondition(abs(fromHome.highHourly-linked.net*60/linked.minutes) < 0.001)
 print("Unknown destination return scenarios passed")
+
+let multilineDrop = "DoorDash\n$12.50\n2 km\nPickup: Bistro\nDrop off\n12 Example Street\nNorth NSW 2000\nAccept"
+precondition(LiveOffer(multilineDrop,areas:["North","South"])?.destination == "North")
+let wrongDrop = "DoorDash\n$12.50\n2 km\nDrop off\nUnknown\nPickup: North\nAccept"
+precondition(LiveOffer(wrongDrop,areas:["North"])?.destination == nil)
+print("Multi-line destination text and pickup separation passed")
