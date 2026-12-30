@@ -185,7 +185,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
         case .offer(.confirmed(let live), let marks, let aspect, let labels):
             lastOfferActivity = now
             scenes[live.id] = (marks, aspect, labels)
-            if trip == nil { perform(lifecycle.offerAppeared(at: now)) }
+            if trip == nil { perform(lifecycle.offerAppeared(live.id, at: now)) }
             cards.removeAll { $0.id == live.id }
             cards.append(LiveCard(offer: live))
             if cards.count > 6 { cards.removeFirst(cards.count - 6) }
@@ -287,14 +287,12 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
 
     func accept(_ id: UUID, why: String = "Confirmed by you", automatic: Bool = false) {
-        guard let i = journal.offers.firstIndex(where: { $0.id == id }), journal.offers[i].status != .completed else { return }
+        guard let i = journal.offers.firstIndex(where: { $0.id == id }), ![.accepted, .completed, .cancelled].contains(journal.offers[i].status) else { return }
         guard trip == nil else { notice = "Finish the current trip before accepting another."; return }
         remember("Logged as accepted")
         let now = Date()
         if shift == nil { journal.shifts.append(Shift(start: now)) }
-        journal.offers[i].status = .accepted
-        journal.offers[i].milestones.accepted = now
-        journal.offers[i].log("Accepted. \(why)", at: now, automatic: automatic)
+        guard journal.acceptOffer(id, at: now, why: why, automatic: automatic) else { undo = nil; return }
         lifecycle.began(journal.offers[i], at: now)
         question = nil; prompts.clear()
         // Two live apps can send overlapping orders. One reminder, only when the other app has been active.
@@ -306,9 +304,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
     func decline(_ id: UUID) { settle(id, .declined, "Declined. Confirmed by you", automatic: false); Haptics.tap() }
     private func settle(_ id: UUID, _ status: Offer.Status, _ why: String, automatic: Bool) {
-        guard let i = journal.offers.firstIndex(where: { $0.id == id }), journal.offers[i].status == .seen else { return }
-        journal.offers[i].status = status
-        journal.offers[i].log(why, at: Date(), automatic: automatic)
+        guard journal.settleOffer(id, as: status, at: Date(), why: why, automatic: automatic) else { return }
         if lifecycle.pendingOffer == id { lifecycle.dismissed() }
         cards.removeAll { $0.id == id }
         question = nil; prompts.clear()
@@ -316,21 +312,11 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
 
     func reached(_ stage: Stage, why: String = "Confirmed by you", automatic: Bool = false) {
-        guard let i = journal.offers.lastIndex(where: { $0.isActive }) else { return }
+        guard let id = lifecycle.tripOffer ?? journal.active?.id, let i = journal.offers.firstIndex(where: { $0.id == id }) else { return }
         let now = Date()
         if !automatic { lifecycle.move(to: stage, at: now) }
-        switch stage {
-        case .atPickup:
-            journal.offers[i].milestones.atPickup = journal.offers[i].milestones.atPickup ?? now
-            learnPickup(i)
-        case .toDropoff:
-            let arrived = journal.offers[i].milestones.atPickup
-            journal.offers[i].milestones.collected = journal.offers[i].milestones.collected ?? now
-            if let arrived, journal.offers[i].waitMinutes == nil { journal.offers[i].waitMinutes = max(0, (now.timeIntervalSince(arrived) / 60 * 10).rounded() / 10) }
-        case .atDropoff: journal.offers[i].milestones.atDropoff = now
-        default: break
-        }
-        journal.offers[i].log(["atPickup": "Arrived at the restaurant", "toDropoff": "Order collected", "atDropoff": "At the customer"][stage.rawValue, default: stage.rawValue] + ". \(why)", at: now, automatic: automatic)
+        guard journal.reach(stage, offer: id, at: now, why: why, automatic: automatic) else { return }
+        if stage == .atPickup { learnPickup(i) }
         if !automatic { Haptics.tap() }
         changed(); replan()
     }
@@ -344,15 +330,11 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
 
     func complete(pay: Double? = nil, why: String = "Confirmed by you", automatic: Bool = false) {
-        guard let i = journal.offers.lastIndex(where: { $0.isActive }) else { return }
+        guard let id = lifecycle.tripOffer ?? journal.active?.id, let i = journal.offers.firstIndex(where: { $0.id == id }) else { return }
         remember("Delivery logged")
         let now = Date()
-        journal.offers[i].status = .completed
-        journal.offers[i].finished = now
-        if let start = journal.offers[i].milestones.accepted { journal.offers[i].actualMinutes = max(1, (now.timeIntervalSince(start) / 60).rounded()) }
-        if let pay { journal.offers[i].pay = pay }
+        guard journal.completeOffer(id, pay: pay, at: now, why: why, automatic: automatic) else { undo = nil; return }
         if journal.offers[i].drops == 1, let me { journal.offers[i].dropoff = me.blurred; journal.offers[i].dropArea = gazetteer.suburb(at: me)?.name }
-        journal.offers[i].log("Delivered, \(Format.money(journal.offers[i].pay))\(pay == nil ? " as offered" : ""). \(why)", at: now, automatic: automatic)
         lifecycle.finished(); question = nil; prompts.clear()
         Haptics.verdict(.good)
         changed(); configureServices(); replan()
@@ -365,10 +347,9 @@ enum MapLayer: String, CaseIterable, Identifiable {
         Haptics.tap(); changed(); replan()
     }
     func cancelTrip() {
-        guard let i = journal.offers.lastIndex(where: { $0.isActive }) else { return }
+        guard let id = lifecycle.tripOffer ?? journal.active?.id else { return }
         remember("Trip cancelled")
-        journal.offers[i].status = .cancelled
-        journal.offers[i].log("Cancelled by you", at: Date())
+        guard journal.cancelOffer(id, at: Date(), why: "Cancelled by you") else { undo = nil; return }
         lifecycle.finished(); question = nil
         changed(); configureServices()
     }

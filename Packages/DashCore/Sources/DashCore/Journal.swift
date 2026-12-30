@@ -39,10 +39,10 @@ public struct Journal: Codable, Equatable, Sendable {
         shifts.reduce(0) { $0 + $1.seconds(in: period, now: now) }
     }
     public func idle(_ period: DateInterval) -> Double {
-        waits.reduce(0) { total, w in
-            guard w.end > w.start else { return total }
-            return total + (DateInterval(start: w.start, end: w.end).intersection(with: period)?.duration ?? 0)
-        }
+        unionDuration(waits.compactMap { w in
+            guard w.end > w.start else { return nil }
+            return DateInterval(start: w.start, end: w.end)
+        }, in: period)
     }
 
     /// Records a visit so the next offer from this merchant is routed from a known door.
@@ -68,7 +68,7 @@ public struct Journal: Codable, Equatable, Sendable {
     public mutating func closeForgottenShift(_ now: Date, after hours: Double = 3) -> Bool {
         guard let i = shifts.indices.last, shifts[i].end == nil, active == nil else { return false }
         let start = shifts[i].start
-        let last = ([start, shifts[i].pausedSince, waits.last?.end, alerts.last?.at] + offers.suffix(20).map { $0.finished ?? $0.date }).compactMap { $0 }.filter { $0 >= start && $0 <= now }.max() ?? start
+        let last = ([start, shifts[i].pausedSince, waits.map(\.end).max(), alerts.last?.at] + offers.suffix(20).map { $0.finished ?? $0.date }).compactMap { $0 }.filter { $0 >= start && $0 <= now }.max() ?? start
         guard now.timeIntervalSince(last) > hours * 3600 else { return false }
         if let since = shifts[i].pausedSince { shifts[i].breaks.append(DateInterval(start: since, end: max(since, last))); shifts[i].pausedSince = nil }
         shifts[i].end = last
