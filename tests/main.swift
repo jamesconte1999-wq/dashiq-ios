@@ -141,3 +141,17 @@ let report = try weatherDecoder.decode(LocalForecast.self,from:Data(sampleWeathe
 precondition(report.current(stamp)?.wind == 18 && report.current(stamp)?.rain == 0.7)
 precondition(report.current(stamp.addingTimeInterval(3600)) == nil)
 print("Map history, idle clock, quiet windows, location comparison and forecast decoding passed")
+
+let scan = ScanEvent(source:"scan1",time:entries[0].date,area:"North",platform:.uber)
+var linked = entries[0]
+linked.source = scan.source
+let linkedHistory = LocalDemand(name:"North",offers:[linked],scans:[scan],spans:intervals,now:anchor)
+precondition(linkedHistory.stats.offerCount == 1 && linkedHistory.prediction(anchor).observations == 1)
+let scanOnly = LocalDemand(name:"North",offers:[],scans:[scan],spans:intervals,now:anchor)
+precondition(scanOnly.stats.net == 0 && scanOnly.stats.offerCount == 1 && scanOnly.stats.platform(.uber).offerCount == 1)
+precondition(!ZoneMatch.valid(age:91,accuracy:10) && !ZoneMatch.valid(age:3,accuracy:1000))
+precondition(ZoneMatch.match(.chatswood,pins:[origin],current:"Chatswood").id == origin.id)
+let farFix = Point(lat:-33.81123,lon:151.19122)
+let newZone = ZoneMatch.match(farFix,pins:[origin],current:"Chatswood")
+precondition(newZone.location != farFix && newZone.location.km(to:farFix) < 0.4)
+precondition(ZoneMatch.match(farFix,pins:[origin,newZone],current:"").id == newZone.id)

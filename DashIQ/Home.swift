@@ -12,6 +12,7 @@ extension Dashboard {
                 TimelineView(.periodic(from:.now,by:15)) { context in summary(context.date) }
                 if #available(iOS 27.0, *) { liveDashboard }
             }
+            smartControl
             if book.start == nil {
                 Action("Start shift","play.fill",primary:false) { begin() }
             } else {
@@ -27,16 +28,14 @@ extension Dashboard {
                 }
             }
             TimelineView(.periodic(from:.now,by:30)) { context in
-                ShiftMap(book:$book,area:$area,speed:bike ? bikeSpeed : carSpeed,
+                ShiftMap(book:$book,area:$area,speed:bikeSpeed,
                          extra:extraDistance,now:context.date,occupied:!pending.isEmpty)
             }
             if layout != .shift {
                 TimelineView(.periodic(from:.now,by:15)) { context in summary(context.date) }
             }
             if legacyReturn { dasherButton }
-            if bike {
-                TimelineView(.periodic(from:.now,by:60)) { context in rental(context.date) }
-            }
+            TimelineView(.periodic(from:.now,by:60)) { context in rental(context.date) }
             Tile {
                 let total = priorDeliveries + done.filter { $0.service == .doorDash }.reduce(0) { $0 + $1.drops }
                 HStack { eyebrow("Delivery milestones"); Spacer(); Image(systemName:"flag.checkered").foregroundStyle(lime) }
@@ -68,7 +67,7 @@ extension Dashboard {
                 Circle().fill(book.start == nil ? Color.gray : lime).frame(width:8,height:8)
                 eyebrow(book.start == nil ? "Off shift" : "Live · \(clock(seconds))")
                 Spacer()
-                Label(area,systemImage:bike ? "bicycle" : "car.fill").font(.caption.bold()).lineLimit(1)
+                Label(area,systemImage:"bicycle").font(.caption.bold()).lineLimit(1)
             }
             HStack {
                 VStack(alignment:.leading,spacing:3) {
@@ -139,6 +138,11 @@ extension Dashboard {
                     }
                     if let name = o.venue, !name.isEmpty { Label(name,systemImage:"storefront").font(.subheadline.bold()) }
                     Text("\(o.drops) drop(s) · \(o.orderCount.map { String($0) } ?? "?") order(s) · \(o.pickupCount.map { String($0) } ?? "?") pickup(s)").font(.caption)
+                    if let origin = o.area {
+                        Text("Offer · \(origin)").font(.caption)
+                        if let accepted = o.acceptedArea { Text("Accepted · \(accepted)").font(.caption) }
+                        if let delivered = o.deliveredArea { Text("Completed · \(delivered)").font(.caption) }
+                    }
                     if let offered = o.offeredPay, offered != o.pay { Text("Initially offered \(money(offered))").font(.caption).foregroundStyle(sky) }
                     Text("\(o.date.formatted(date:.abbreviated,time:.shortened)) · \(fmt(o.km)) km · \(fmt(o.duration)) min").font(.subheadline)
                     HStack {

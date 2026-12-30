@@ -23,6 +23,10 @@ struct Offer: Codable, Identifiable {
     var pickupCount: Int?
     var offeredPay: Double?
     var timeEstimated: Bool?
+    var seenAt:Date?
+    var acceptedArea:String?
+    var deliveredArea:String?
+    var observed:Date { seenAt ?? date }
     var service: Platform { platform ?? .doorDash }
     var earned: Date { finished ?? date }
     var net: Double { pay - (cost ?? 0) }

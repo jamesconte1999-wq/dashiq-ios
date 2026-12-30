@@ -40,6 +40,7 @@ struct Ledger: Codable {
     var offers: [Offer] = []
     var idle:IdleClock?
     var mapPins:[AreaPin]?
+    var scans:[ScanEvent]?
     mutating func syncIdle(_ now:Date,area:String) {
         var clock = idle ?? IdleClock()
         clock.sync(now:now,area:area,working:start != nil,occupied:offers.contains { $0.accepted && !$0.completed })
@@ -74,6 +75,8 @@ struct Ledger: Codable {
 }
 struct Dashboard: View {
     @Environment(\.scenePhase) var phase
+    @StateObject var locator = ShiftLocator()
+    @AppStorage("smartLocation") var smartLocation = false
     @StateObject var capture = DisplayCapture()
     @AppStorage("homeLayout") var layout = HomeLayout.focus
     @State var showPair = false
@@ -109,15 +112,13 @@ struct Dashboard: View {
     @State var lastExplicitScan: Date?
     @State var queuedShortcutText: String?
     @State var rawPreview = ""
-    @AppStorage("vehicle") var vehicle = "E-bike"
+    var vehicle:String { "E-bike" }
     @AppStorage("target") var target = 35.0
     @AppStorage("costBike") var costBike = 0.0
-    @AppStorage("costCar") var costCar = 0.35
     @AppStorage("passCost") var passCost = 0.0
     @AppStorage("voice") var voice = false
     @AppStorage("dailyGoal") var dailyGoal = 200.0
     @AppStorage("bikeSpeed") var bikeSpeed = 18.0
-    @AppStorage("carSpeed") var carSpeed = 25.0
     @AppStorage("pickupWait") var pickupWait = 5.0
     @AppStorage("extraDistance") var extraDistance = 0.20
     @AppStorage("minimumPayPerKM") var minimumPayPerKM = 1.50
@@ -128,12 +129,11 @@ struct Dashboard: View {
     @AppStorage("promo") var promo = 0
     @AppStorage("promoStart") var promoStart = 0.0
     @AppStorage("seenAsset") var seenAsset = ""
-    var bike: Bool { vehicle == "E-bike" }
     var pending: [Offer] { book.offers.filter { $0.accepted && !$0.completed } }
     var done: [Offer] { book.offers.filter { $0.completed } }
     func begin() {
         let now = Date()
-        book.begin(now,fee:bike ? passCost : 0)
+        book.begin(now,fee:passCost)
         book.syncIdle(now,area:area)
         book.save()
     }
@@ -149,7 +149,12 @@ struct Dashboard: View {
         } message: { Text("Create a shortcut named Back to Dasher with Open App set to Dasher, or use the app switcher.") }
         .sheet(item:$editing) { offer in
             Finish(offer:offer) { value in
-                if let i = book.offers.firstIndex(where: { $0.id == value.id }) { book.offers[i] = value; book.syncIdle(Date(),area:area); book.save() }
+                if let i = book.offers.firstIndex(where: { $0.id == value.id }) {
+                    let completedNow = !book.offers[i].completed && value.completed
+                    book.offers[i] = value
+                    book.syncIdle(Date(),area:area); book.save()
+                    if completedNow { locator.stamp(.finish(value.id)) }
+                }
             }
         }
         .sheet(isPresented:$passSheet) {
@@ -163,18 +168,20 @@ struct Dashboard: View {
         .alert("End shift?",isPresented:$confirmEnd) {
             Button("End shift") {
                 if let start = book.start { book.sessions.append(Session(start:start,end:Date())) }
-                capture.stop(); book.start = nil; book.syncIdle(Date(),area:area); book.save()
+                locator.configure(false); capture.stop(); book.start = nil; book.syncIdle(Date(),area:area); book.save()
             }
             Button("Cancel",role:.cancel) {}
         } message: { Text("Your earnings and history will stay on this phone. Pending offers stay open.") }
         .alert("Delete this entry?",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } })) {
-            Button("Delete", role:.destructive) { book.offers.removeAll { $0.id == deleting?.id }; book.syncIdle(Date(),area:area); book.save() }
+            Button("Delete", role:.destructive) { if let id = deleting?.source { book.scans?.removeAll { $0.source == id } }; book.offers.removeAll { $0.id == deleting?.id }; book.syncIdle(Date(),area:area); book.save() }
             Button("Cancel", role:.cancel) {}
         }
         .onChange(of:area,initial:true) { _,name in
             if book.start != nil { book.syncIdle(Date(),area:name); book.save() }
         }
-        .onReceive(capture.detected) { reading in speakLive(reading) }
+        .onChange(of:trackingShift,initial:true) { _,on in locator.configure(on) }
+        .onReceive(locator.updates) { event in recordZone(event) }
+        .onReceive(capture.detected) { reading in scanSignal(reading) }
         .onChange(of:voice) { _, on in if !on { capture.mute(); speech.stopSpeaking(at:.immediate) } }
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "dashiq" else { return }
@@ -196,6 +203,7 @@ struct Dashboard: View {
             if let item { Task { await choose(item) } }
         }
         .onChange(of:phase) { _, value in
+            if value == .active { locator.configure(trackingShift) }
             if value == .background { lastBackground = Date(); speech.stopSpeaking(at:.immediate) }
             if value == .active, let since = lastBackground {
                 lastBackground = nil
@@ -252,7 +260,8 @@ func stat(_ name:String,_ value:String,_ color:Color = .primary) -> some View {
     }.frame(maxWidth:.infinity,alignment:.leading)
 }
 func page<C:View>(_ title:String, incoming:UUID? = nil, @ViewBuilder content:() -> C) -> some View {
-    ScrollViewReader { reader in
+    let pageContent = content()
+    return ScrollViewReader { reader in
     ScrollView {
         VStack(alignment:.leading,spacing:15) {
             HStack {
@@ -261,7 +270,7 @@ func page<C:View>(_ title:String, incoming:UUID? = nil, @ViewBuilder content:() 
                 Spacer()
                 Text("DASHIQ").font(.caption2.bold()).tracking(2).foregroundStyle(.secondary)
             }.padding(.vertical,5).id("pageTop")
-            content()
+            pageContent
         }.padding(.horizontal,17).padding(.vertical,14)
     }.scrollDismissesKeyboard(.immediately)
      .background(LinearGradient(colors:[palette(0x18231E,0xE7EFE9),ink,ink],startPoint:.topLeading,endPoint:.center).ignoresSafeArea())

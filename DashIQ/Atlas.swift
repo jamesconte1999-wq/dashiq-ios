@@ -55,6 +55,8 @@ struct IdleClock: Codable {
 
 struct AreaStats {
     let offers:[Offer]
+    var scans:[ScanEvent] = []
+    var offerCount:Int { offers.count + scans.count }
     var completed:[Offer] { offers.filter(\.completed) }
     var net:Double { completed.reduce(0) { $0 + $1.net } }
     var hourly:Double? {
@@ -63,7 +65,7 @@ struct AreaStats {
     }
     var waits:[Double] { completed.compactMap(\.wait) }
     var meanWait:Double? { waits.isEmpty ? nil : waits.reduce(0,+)/Double(waits.count) }
-    func platform(_ p:Platform) -> AreaStats { AreaStats(offers:offers.filter { $0.service == p }) }
+    func platform(_ p:Platform) -> AreaStats { AreaStats(offers:offers.filter { $0.service == p },scans:scans.filter { $0.platform == p }) }
 }
 
 struct ForecastSlot: Identifiable {
@@ -86,11 +88,15 @@ struct LocalDemand {
     static func slot(_ date:Date,_ cal:Calendar) -> ForecastSlot {
         ForecastSlot(weekday:cal.component(.weekday,from:date),hour:cal.component(.hour,from:date)/2*2)
     }
-    init(name:String, offers:[Offer], spans:[IdleSpan], now:Date, cal:Calendar = .current) {
+    init(name:String, offers:[Offer], scans:[ScanEvent] = [], spans:[IdleSpan], now:Date, cal:Calendar = .current) {
         let key = AreaPin.key(name)
         let lower = cal.date(byAdding:.day,value:-84,to:now) ?? now
-        let rows = offers.filter { AreaPin.key($0.area ?? "") == key && $0.date >= lower && $0.date <= now }
-        stats = AreaStats(offers:rows)
+        let rows = offers.filter { AreaPin.key($0.area ?? "") == key && $0.observed >= lower && $0.observed <= now }
+        let linked = Set(offers.compactMap(\.source))
+        let unlogged = scans.filter {
+            !linked.contains($0.source) && AreaPin.key($0.area) == key && $0.time >= lower && $0.time <= now
+        }
+        stats = AreaStats(offers:rows,scans:unlogged)
         let slices = spans.filter { $0.area == key && $0.end > lower && $0.start < now }
         for slice in slices {
             var start = max(lower,slice.start)
@@ -104,8 +110,9 @@ struct LocalDemand {
                 start = end
             }
         }
-        for row in rows where slices.contains(where:{ $0.start <= row.date && row.date <= $0.end }) {
-            let key = Self.slot(row.date,cal).id
+        let seen = rows.map(\.observed) + unlogged.map(\.time)
+        for time in seen where slices.contains(where:{ $0.start <= time && time <= $0.end }) {
+            let key = Self.slot(time,cal).id
             slots[key]?.observations += 1
         }
     }
@@ -165,5 +172,32 @@ struct LocalForecast:Decodable {
     let properties:Properties
     func current(_ now:Date) -> Sample? {
         properties.timeseries.last { $0.time <= now && now.timeIntervalSince($0.time) < 3600 }
+    }
+}
+
+struct ScanEvent:Codable {
+    let source:String
+    let time:Date
+    var area:String
+    let platform:Platform
+}
+
+enum ZoneMatch {
+    static func valid(age:Double, accuracy:Double) -> Bool {
+        (-2...90).contains(age) && (0...180).contains(accuracy)
+    }
+    // Keep the current pin near a boundary to avoid switching areas on GPS jitter.
+    static func match(_ p:Point, pins:[AreaPin], current:String) -> AreaPin {
+        let areas = pins.filter { $0.merchant == nil }
+        if let last = areas.first(where:{ AreaPin.key($0.area) == AreaPin.key(current) }),
+           last.location.km(to:p) <= 0.45 { return last }
+        if let closest = areas.min(by:{ $0.location.km(to:p) < $1.location.km(to:p) }),
+           closest.location.km(to:p) <= 0.4 { return closest }
+        let cell = Point(lat:(p.lat*200).rounded()/200,lon:(p.lon*200).rounded()/200)
+        // The cell represents roughly 500 m. Never save the device fix itself.
+        let existing = Set(areas.map { AreaPin.key($0.area) })
+        var n = 1
+        while existing.contains("zone \(n)") { n += 1 }
+        return AreaPin(area:"Zone \(n)",location:cell)
     }
 }

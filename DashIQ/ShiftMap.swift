@@ -35,7 +35,7 @@ struct ShiftMap:View {
     var body:some View {
         let history = idle.history(now)
         let data = zones.reduce(into:[String:LocalDemand]()) { records,pin in
-            records[AreaPin.key(pin.area)] = LocalDemand(name:pin.area,offers:book.offers,spans:history,now:now)
+            records[AreaPin.key(pin.area)] = LocalDemand(name:pin.area,offers:book.offers,scans:book.scans ?? [],spans:history,now:now)
         }
         return Tile {
             HStack {
@@ -63,7 +63,7 @@ struct ShiftMap:View {
             if layer == .pickups {
                 Text("Pin confirmed restaurants at the crosshair. Markers show your recorded trips.").font(.caption)
             } else {
-                Text("12 weeks · brighter circles show more \(layer == .offers ? "logged offers" : "completed trip net"), by waiting area.").font(.caption).foregroundStyle(.secondary)
+                Text("12 weeks · brighter circles show more \(layer == .offers ? "recorded offers" : "completed trip net"), by waiting area.").font(.caption).foregroundStyle(.secondary)
             }
             if current == nil { Text("Pin your current area to include it in the map.").font(.footnote).foregroundStyle(cautionTone) }
             idlePanel(data)
@@ -113,7 +113,7 @@ struct ShiftMap:View {
     }
     func magnitude(_ pin:AreaPin,_ data:[String:LocalDemand]) -> Double {
         guard let stats = data[AreaPin.key(pin.area)]?.stats else { return 0 }
-        return layer == .offers ? Double(stats.offers.count) : max(0,stats.net)
+        return layer == .offers ? Double(stats.offerCount) : max(0,stats.net)
     }
     func heatMap(_ data:[String:LocalDemand]) -> some View {
         let top = max(1,zones.map { magnitude($0,data) }.max() ?? 0)
@@ -176,7 +176,7 @@ struct ShiftMap:View {
                     Button { selection = tip.pin.id; move(tip.pin.location) } label: {
                         Label("Consider \(tip.pin.area) · ~\(tip.minutes) min away",systemImage:"arrow.up.right.circle.fill")
                     }.font(.subheadline.bold())
-                    Text("About \(fmt(tip.expected)) logged offers per 30 min after travel, based on past waits. Distance is estimated from area centres. Switch area on arrival.").font(.caption)
+                    Text("About \(fmt(tip.expected)) recorded offers per 30 min after travel, based on past waits. Distance is estimated from area centres. Switch area on arrival.").font(.caption)
                 } else if minutes >= 10 {
                     Text("No clear advantage to moving yet. Comparing nearby areas with enough wait history.").font(.caption)
                 }
@@ -197,10 +197,10 @@ struct ShiftMap:View {
                 Button("Wait here") { activate(pin) }.font(.footnote.bold())
             }
             Menu {
-                Button("Open in Maps") {
+                Button("Cycle here") {
                     let item = MKMapItem(placemark:MKPlacemark(coordinate:pin.location.coordinate))
                     item.name = pin.merchant ?? pin.area
-                    item.openInMaps()
+                    item.openInMaps(launchOptions:[MKLaunchOptionsDirectionsModeKey:MKLaunchOptionsDirectionsModeCycling])
                 }
                 Button("Remove pin",role:.destructive) { deleting = pin }
             } label: { Image(systemName:"ellipsis.circle").frame(width:36,height:36) }
@@ -221,7 +221,7 @@ struct ShiftMap:View {
             HStack {
                 Text(platform.rawValue).bold()
                 Spacer()
-                Text("\(p.offers.count) offers · \(money(p.net)) · \(p.hourly.map(money) ?? "—")/h")
+                Text("\(p.offerCount) offers · \(money(p.net)) · \(p.hourly.map(money) ?? "—")/h")
             }.font(.caption).monospacedDigit()
         }
     }
@@ -243,7 +243,7 @@ struct ShiftMap:View {
             } label: { Text("\(slot.hour)–\(slot.hour+2)h") }
         }.font(.subheadline.bold())
         if let pace = slot.rate {
-            Text("~\(fmt(pace)) logged offers per waiting hour").font(.headline).foregroundStyle(lime)
+            Text("~\(fmt(pace)) recorded offers per waiting hour").font(.headline).foregroundStyle(lime)
         } else {
             Text("Learning · needs 30 minutes across two dates in this time slot.").font(.subheadline)
         }

@@ -10,7 +10,9 @@ extension Dashboard {
                     Text("Focus shows the newest offer first. Compare shows up to four recent scans. Shift puts earnings and your daily goal first.").font(.footnote)
                 }
                 Section("Shift map") {
-                    Text("Start a shift to count idle time in the selected area. Pause idle for breaks and end your shift when offline. Accepting a trip in DashIQ stops the timer until completion. Locate centres the map only. Switch areas manually when you move.").font(.footnote)
+                    smartControl
+                    Text("Smart location uses background location only on an active shift. It keeps the latest fix in memory and saves approximate areas, scan time and platform on this phone. Disable it to select areas manually.").font(.footnote)
+                    Text("Start a shift to count idle time in the selected area. Pause idle for breaks and end your shift when offline. Accepting a trip in DashIQ stops the timer until completion. Locate centres the map only. Without Smart location, switch areas manually when you move.").font(.footnote)
                     Text("Choose a pin to compare platforms. Rates use logged offers per waiting hour in matching weekday and two-hour windows from the last 12 weeks. Nearby suggestions compare the next 30 minutes after approximate travel.").font(.footnote)
                 }
                 Section("Optional shortcut") {
@@ -32,7 +34,7 @@ extension Dashboard {
                     Text("In Apple Shortcuts, create Back to Dasher with one Open App action set to the Dasher driver app. Test it once. The red button on Home and Analyse runs it without logging a decision. A new scan can replace the previous unlogged scan after you return.").font(.footnote)
                 }
                 Section("Profile") {
-                    Picker("Vehicle",selection:$vehicle) { Text("E-bike").tag("E-bike"); Text("Car").tag("Car") }.pickerStyle(.segmented)
+                    Label("E-bike · bicycle routes only",systemImage:"bicycle")
                     LabeledContent("Area") { TextField("Area",text:$area).multilineTextAlignment(.trailing) }
                     Stepper("Daily gross · \(money(dailyGoal))",value:$dailyGoal,in:10...5000,step:10)
                     Stepper("Trip net / hr · \(money(target))",value:$target,in:1...300)
@@ -40,16 +42,11 @@ extension Dashboard {
                     Stepper("Reserve · \(Int(reserve))%",value:$reserve,in:0...100,step:1)
                 }
                 Section("Travel estimates") {
-                    if bike {
                         Stepper("Speed · \(fmt(bikeSpeed)) km/h",value:$bikeSpeed,in:5...40)
                         Stepper("Cost / km · \(money(costBike))",value:$costBike,in:0...5,step:0.01)
                         Button("Manage Lime pass") { passSheet = true }
                         Stepper("Other shift fee · \(money(passCost))",value:$passCost,in:0...200,step:0.5).disabled(book.start != nil)
                         Text("Leave at $0 for Lime. This fee is charged at shift start only when no tracked pass is active.").font(.caption)
-                    } else {
-                        Stepper("Speed · \(fmt(carSpeed)) km/h",value:$carSpeed,in:5...100)
-                        Stepper("Cost / km · \(money(costCar))",value:$costCar,in:0...5,step:0.01)
-                    }
                     Stepper("Pickup wait · \(fmt(pickupWait)) min",value:$pickupWait,in:0...60)
                     Stepper("Extra distance · \(Int((extraDistance*100).rounded()))%",value:$extraDistance,in:0...2,step:0.05)
                     Text("After 3 recorded waits at the same restaurant and area, auto time uses the most recent 10 waits there.").font(.caption)
@@ -60,7 +57,7 @@ extension Dashboard {
                     Button("Count promo from now") { promoStart = Date().timeIntervalSince1970 }
                     Text(promoStart == 0 ? "Currently counting all logged completions." : "Counting since " + Date(timeIntervalSince1970:promoStart).formatted()).font(.footnote)
                 }
-                Section("DashIQ 0.3 · Build 11") {
+                Section("DashIQ 0.3 · Build 12") {
                     Text("Independent of DoorDash, Uber and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No screen images or full OCR transcripts are saved. Logged trips include the pickup names you keep.").font(.footnote)
                 }
             }.navigationTitle("Settings").tint(lime)

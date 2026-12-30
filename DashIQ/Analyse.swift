@@ -26,12 +26,12 @@ extension Dashboard {
         waitEstimate(venue,pickups:pickupStops > 0 ? pickupStops : venue.components(separatedBy:" · ").count)
     }
     var estimate: Double {
-        ceil(number(km) * (1 + extraDistance) * 60 / max(1,bike ? bikeSpeed : carSpeed) + learnedWait + Double(drops-1)*4)
+        ceil(number(km) * (1 + extraDistance) * 60 / max(1,bikeSpeed) + learnedWait + Double(drops-1)*4)
     }
     var quote: Quote? {
         let p = number(pay), k = number(km), m = mins.isEmpty ? estimate : number(mins)
         guard p > 0, p <= 10000, k > 0, k <= 1000, m >= 1, m <= 1440 else { return nil }
-        let cost = k * (1 + extraDistance) * (bike ? costBike : costCar)
+        let cost = k * (1 + extraDistance) * (costBike)
         let o = Offer(pay:p,km:k,minutes:m,venue:venue.trimmingCharacters(in:.whitespacesAndNewlines),area:area,
                       vehicle:vehicle,cost:cost,count:drops,source:source,platform:platform,
                       orderCount:orders > 0 ? orders : nil, pickupCount:pickupStops > 0 ? pickupStops : nil,
@@ -141,9 +141,17 @@ extension Dashboard {
         guard !accepted || pending.isEmpty else { return }
         var o = input
         if accepted && book.start == nil { begin() }
+        if let id = o.source, let event = book.scans?.last(where:{ $0.source == id }) {
+            o.area = event.area; o.seenAt = event.time
+            book.scans?.removeAll { $0.source == id }
+        }
         o.date = Date(); o.accepted = accepted
         book.offers.append(o); book.syncIdle(o.date,area:area); book.save(); reset()
-        if accepted { tab = 0 } else { notice = "Decline logged." }
+        if accepted {
+            tab = 0
+            locator.configure(trackingShift)
+            locator.stamp(.accept(o.id))
+        } else { notice = "Decline logged." }
     }
     func announce() {
         guard let q = quote, !review else { return }

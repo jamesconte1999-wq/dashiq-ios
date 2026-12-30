@@ -15,7 +15,7 @@ Home starts at Chatswood. Pin area lets you choose a name, find it with Apple Ma
 - Select weekday and two-hour block for personal estimates. Each needs at least 30 minutes across two dates. The denominator includes quiet waiting periods. These are logged offers per waiting hour, not live platform data. After ten minutes idle, the app compares areas within 5 km with at least three logged offers in the same slot. A suggestion requires at least half an extra expected offer over 30 minutes after modelled travel, up to 15 minutes away. Travel uses centre distance, extra distance and your speed. Actual routes and demand can differ.
 - Weather is optional. It fetches the current forecast hour from MET Norway using area coordinates rounded to 0.01 degrees, refreshes in the foreground and respects response caching. Rain is forecast precipitation for that hour. Wind is converted from m/s to km/h. [MET Norway](https://api.met.no/) data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Map tiles and searches use Apple services. Your ledger remains local. Saved pins can be removed from the selected marker menu.
 
-## Live offers · Build 11 beta
+## Live offers · Build 12 beta
 
 Requires Xcode 27 and a physical iPhone on iOS 27 or newer for display capture. Earlier versions retain Analyse and manual entry. On Home, enable Speak verdicts if desired, tap Start display capture and approve full display in the system picker. Switch to the driver app to expose an offer. No Photos or Shortcuts setup is required. Only visible content is available. Other apps and notifications may be visible to the scanner. Stop before opening private content. Stop from Home or iOS screen sharing controls. Ending the shift also requests capture stop.
 

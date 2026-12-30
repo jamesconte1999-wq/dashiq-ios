@@ -23,12 +23,12 @@ extension Dashboard {
     func liveQuote(_ reading: DisplayCapture.Reading) -> Quote {
         let value = reading.offer
         let distance = value.km * (1 + extraDistance)
-        let speed = max(1, bike ? bikeSpeed : carSpeed)
+        let speed = max(1, bikeSpeed)
         let names = value.route.names.joined(separator:" · ")
         let wait = waitEstimate(names, pickups:value.route.pickups ?? value.route.names.count)
         let estimate = ceil(distance * 60 / speed + wait + Double(value.drops - 1) * 4)
         let offer = Offer(pay:value.pay, km:value.km, minutes:value.minutes ?? max(1,estimate),
-                          venue:names, area:area, vehicle:vehicle, cost:distance * (bike ? costBike : costCar),
+                          venue:names, area:area, vehicle:vehicle, cost:distance * (costBike),
                           count:value.drops, source:reading.id.uuidString, platform:value.platform,
                           orderCount:value.route.orders, pickupCount:value.route.pickups, offeredPay:value.pay, timeEstimated:value.minutes == nil)
         return Quote(offer:offer, target:target, floorKM:minimumPayPerKM)
