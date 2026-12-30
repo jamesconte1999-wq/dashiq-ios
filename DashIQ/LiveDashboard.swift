@@ -47,15 +47,24 @@ extension Dashboard {
 
     var liveDashboard: some View {
         VStack(spacing:12) {
-            if capture.active {
+            if !samples.isEmpty {
                 HStack {
-                    Circle().fill(capture.frames > 0 ? lime : Color.orange).frame(width:8,height:8)
+                    eyebrow("Sample offers · no logging")
+                    Spacer()
+                    Button("Exit preview") { samples = [] }.frame(minHeight:44)
+                }
+                ForEach(Array(samples.prefix(layout == .compare ? 2 : 1))) { item in
+                    liveRow(item,now:item.time,sample:true)
+                }
+            } else if capture.active {
+                HStack {
+                    Circle().fill(capture.frames > 0 ? lime : cautionTone).frame(width:8,height:8)
                     Text(capture.status).font(.footnote.bold())
                     Spacer()
                     Button { voice.toggle() } label: {
                         Image(systemName:voice ? "speaker.wave.2.fill" : "speaker.slash.fill").frame(width:42,height:44)
                     }.accessibilityLabel(voice ? "Mute verdicts" : "Speak verdicts")
-                    Button("Stop") { capture.stop() }.foregroundStyle(.orange).frame(minHeight:44)
+                    Button("Stop") { capture.stop() }.foregroundStyle(cautionTone).frame(minHeight:44)
                 }
                 TimelineView(.periodic(from:.now,by:1)) { context in
                     let recent = capture.readings.filter { context.date.timeIntervalSince($0.time) < 60 }
@@ -89,23 +98,30 @@ extension Dashboard {
                     Text("Reads everything visible, including notifications. No video or audio is saved. Stop before opening private apps.").font(.footnote).foregroundStyle(.secondary)
                     Action("Start display capture","record.circle") { capture.start() }
                     Toggle("Speak verdicts",isOn:$voice).font(.subheadline)
+                    Button("Preview sample offers") {
+                        let examples = [
+                            "DoorDash\n$18.40\n4.2 km\n24 min\n2 orders\n2 pickups\nPickup 1: Bento House\nPickup 2: Northside Tea\n2 drop-offs\nAccept 35",
+                            "Uber Eats\nDelivery\n$11.70\n22 min (3.3 km) total\n1 drop\nPickup: Orchard Pizza\nMatch"
+                        ]
+                        samples = examples.compactMap { LiveOffer($0) }.map { DisplayCapture.Reading(offer:$0) }
+                    }.font(.footnote.bold()).frame(maxWidth:.infinity,minHeight:44)
                 }
             }
         }
     }
 
-    func liveRow(_ reading: DisplayCapture.Reading, now: Date) -> some View {
+    func liveRow(_ reading: DisplayCapture.Reading, now: Date, sample:Bool = false) -> some View {
         let q = liveQuote(reading)
         let v = reading.offer
         let route = v.route
         let logged = book.offers.contains { $0.source == reading.id.uuidString }
         let age = max(0,Int(now.timeIntervalSince(reading.time)))
-        let tone = v.needsCheck ? Color.orange : [Color.orange,Color.yellow,layout == .compare ? sky : lime][q.grade]
-        return Tile(color:layout == .compare ? Color(red:0.08,green:0.14,blue:0.19) : panel) {
+        let tone = v.needsCheck ? cautionTone : [cautionTone,nearTone,layout == .compare ? sky : lime][q.grade]
+        return Tile(color:layout == .compare ? Color(red:0.08,green:0.14,blue:0.19) : palette(0x20352A,0xFFFFFF)) {
             HStack {
                 eyebrow(v.platform == .unknown ? "Check platform" : v.platform.rawValue)
                 Spacer()
-                Text("Scanned \(age)s ago").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(sample ? "Example" : "Scanned \(age)s ago").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             }
             HStack {
                 Text(money(v.pay)).font(.system(size:layout == .compare ? 31 : 44,weight:.bold,design:.rounded)).minimumScaleFactor(0.6).lineLimit(1)
@@ -118,9 +134,17 @@ extension Dashboard {
             HStack {
                 stat("Distance","\(fmt(v.km)) km")
                 stat(v.minutes == nil ? "Estimated" : "Shown","\(fmt(q.offer.minutes)) min")
-                stat("Drop-offs",route.stops.map { String($0) } ?? "Check",route.stops == nil ? .orange : .white)
+                stat("Drop-offs",route.stops.map { String($0) } ?? "Check",route.stops == nil ? cautionTone : .primary)
             }
-            if let orders = route.orders { Text("\(orders) order(s) · \(route.pickups.map { String($0) } ?? "?") pickup(s)").font(.caption).foregroundStyle(sky) }
+            if route.orders != nil || route.pickups != nil {
+                HStack {
+                    if let orders = route.orders { Text(orders == 1 ? "1 order" : "\(orders) orders") }
+                    if let pickups = route.pickups { Text(pickups == 1 ? "1 pickup" : "\(pickups) pickups") }
+                }.font(.caption.bold()).foregroundStyle(sky)
+            }
+            if route.stops == nil && route.visibleDropLabels > 0 {
+                Text("Visible drop-off labels · \(route.visibleDropLabels). Confirm the total.").font(.caption)
+            }
             if route.names.isEmpty {
                 Label("Pickup name unclear",systemImage:"storefront").font(.footnote).foregroundStyle(.secondary)
             } else {
@@ -128,8 +152,8 @@ extension Dashboard {
                     Label(name,systemImage:"storefront").font(.subheadline.bold())
                 }
             }
-            if route.addOn { Text("Possible add-on. Check the combined totals.").font(.caption).foregroundStyle(.orange) }
-            if !logged && !busy && !route.addOn {
+            if route.addOn { Text("Possible add-on. Check the combined totals.").font(.caption).foregroundStyle(cautionTone) }
+            if !sample && !logged && !busy && !route.addOn {
                 HStack {
                     if !v.needsCheck && route.stops != nil && v.platform != .unknown && pending.isEmpty {
                         Action("Log accept","checkmark") { log(q.offer,true) }

@@ -2,10 +2,20 @@ import SwiftUI
 import PhotosUI
 import AVFoundation
 
-let lime = Color(red: 0.71, green: 0.96, blue: 0.38)
-let ink = Color(red: 0.029, green: 0.036, blue: 0.047)
-let panel = Color(red: 0.084, green: 0.098, blue: 0.115)
-let sky = Color(red:0.43, green:0.82, blue:0.99)
+func palette(_ dark:UInt32,_ light:UInt32) -> Color {
+    Color(uiColor:UIColor { traits in
+        let value = traits.userInterfaceStyle == .light ? light : dark
+        return UIColor(red:CGFloat((value >> 16) & 255)/255,
+                       green:CGFloat((value >> 8) & 255)/255,
+                       blue:CGFloat(value & 255)/255,alpha:1)
+    })
+}
+let lime = palette(0xBCFA79,0x06694E)
+let ink = palette(0x0D1113,0xF3F6F2)
+let panel = palette(0x1C2224,0xFFFFFF)
+let sky = palette(0x96D5FF,0x075886)
+let cautionTone = palette(0xFFB172,0x9A4000)
+let nearTone = palette(0xFADB72,0x835C00)
 func money(_ n: Double) -> String { n.formatted(.currency(code:"AUD").locale(Locale(identifier:"en_AU"))) }
 func fmt(_ n: Double) -> String { n.formatted(.number.precision(.fractionLength(0...2))) }
 func number(_ s: String) -> Double {
@@ -17,7 +27,13 @@ func clock(_ seconds: Double) -> String {
     return "\(m / 60)h \(m % 60)m"
 }
 @main struct DashIQApp: App {
-    var body: some Scene { WindowGroup { Dashboard().preferredColorScheme(.dark).tint(lime) } }
+    @AppStorage("homeLayout") var layout = HomeLayout.focus
+    var body: some Scene {
+        WindowGroup {
+            Dashboard().preferredColorScheme(layout == .shift ? .light : .dark)
+                .tint(layout == .compare ? sky : lime)
+        }
+    }
 }
 
 struct Ledger: Codable {
@@ -53,6 +69,7 @@ struct Dashboard: View {
     @Environment(\.scenePhase) var phase
     @StateObject var capture = DisplayCapture()
     @AppStorage("homeLayout") var layout = HomeLayout.focus
+    @State var samples = [DisplayCapture.Reading]()
     @State var orders = 0
     @State var pickupStops = 0
     @State var checkDrops = false
@@ -187,10 +204,11 @@ struct Tile<Content: View>: View {
         VStack(alignment:.leading,spacing:14,content:content)
             .padding(17).frame(maxWidth:.infinity,alignment:.leading)
             .background(color,in:RoundedRectangle(cornerRadius:23,style:.continuous))
-            .overlay(RoundedRectangle(cornerRadius:23).stroke(.white.opacity(0.07)))
+            .overlay(RoundedRectangle(cornerRadius:23).stroke(Color.primary.opacity(0.07)))
     }
 }
 struct Action: View {
+    @AppStorage("homeLayout") var layout = HomeLayout.focus
     var title: String
     var icon: String
     var primary = true
@@ -202,8 +220,8 @@ struct Action: View {
         Button(action:run) {
             Label(title, systemImage:icon).font(.headline).minimumScaleFactor(0.72).lineLimit(1)
                 .frame(maxWidth:.infinity,minHeight:53)
-                .foregroundStyle(primary ? ink : Color.white)
-                .background(primary ? lime : Color.white.opacity(0.09), in:RoundedRectangle(cornerRadius:17))
+                .foregroundStyle(primary ? ink : Color.primary)
+                .background(primary ? (layout == .compare ? sky : lime) : Color.primary.opacity(0.08), in:RoundedRectangle(cornerRadius:17))
         }.buttonStyle(.plain).opacity(enabled ? 1 : 0.45)
     }
     @Environment(\.isEnabled) var enabled
@@ -211,7 +229,7 @@ struct Action: View {
 func eyebrow(_ s:String) -> some View {
     Text(s.uppercased()).font(.caption.bold()).tracking(1.4).foregroundStyle(.secondary)
 }
-func stat(_ name:String,_ value:String,_ color:Color = .white) -> some View {
+func stat(_ name:String,_ value:String,_ color:Color = .primary) -> some View {
     VStack(alignment:.leading,spacing:5) {
         Text(name).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.75)
         Text(value).font(.title3.bold().monospacedDigit()).foregroundStyle(color).lineLimit(1).minimumScaleFactor(0.55)
@@ -229,6 +247,6 @@ func page<C:View>(_ title:String, @ViewBuilder content:() -> C) -> some View {
             content()
         }.padding(.horizontal,17).padding(.vertical,14)
     }.scrollDismissesKeyboard(.immediately)
-     .background(LinearGradient(colors:[Color(red:0.07,green:0.10,blue:0.085),ink,ink],startPoint:.topLeading,endPoint:.center).ignoresSafeArea())
+     .background(LinearGradient(colors:[palette(0x18231E,0xE7EFE9),ink,ink],startPoint:.topLeading,endPoint:.center).ignoresSafeArea())
      .toolbarBackground(ink,for:.tabBar).toolbarBackground(.visible,for:.tabBar)
 }

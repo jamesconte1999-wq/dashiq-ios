@@ -47,7 +47,7 @@ extension Dashboard {
                         .background(panel,in:RoundedRectangle(cornerRadius:17))
                 }.accessibilityLabel("Choose screenshot")
             }.disabled(busy)
-            if !notice.isEmpty { Text(notice).font(.subheadline).foregroundStyle(review ? Color.orange : sky) }
+            if !notice.isEmpty { Text(notice).font(.subheadline).foregroundStyle(review ? cautionTone : sky) }
             if review && !rawPreview.isEmpty {
                 DisclosureGroup("Recognised text · troubleshooting") {
                     Text(rawPreview).font(.caption.monospaced()).textSelection(.enabled)
@@ -70,7 +70,7 @@ extension Dashboard {
                 if mins.isEmpty {
                     Text("Auto time includes \(fmt(learnedWait)) min pickup, \(fmt(extraDistance*100))% extra travel and 4 min per extra drop.").font(.caption).foregroundStyle(.secondary)
                 }
-                if checkDrops { Text("Drop-offs weren’t clear. Confirm the suggested count.").font(.caption).foregroundStyle(.orange) }
+                if checkDrops { Text("Drop-offs weren’t clear. Confirm the suggested count.").font(.caption).foregroundStyle(cautionTone) }
                 Stepper("Drop-offs · \(drops)",value:$drops,in:1...9)
                 DisclosureGroup("Orders and pickups") {
                     Stepper("Orders · \(orders == 0 ? "Unknown" : String(orders))",value:$orders,in:0...9)
@@ -111,7 +111,7 @@ extension Dashboard {
         }
     }
     func result(_ q:Quote) -> some View {
-        let color = [Color.orange,Color.yellow,lime][q.grade]
+        let color = [cautionTone,nearTone,lime][q.grade]
         return Tile(color:color.opacity(0.11)) {
             Label(q.verdict,systemImage:["arrow.down.right.circle.fill","minus.circle.fill","checkmark.circle.fill"][q.grade])
                 .foregroundStyle(color).font(.title2.bold())

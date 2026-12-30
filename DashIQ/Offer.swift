@@ -130,7 +130,8 @@ struct RouteDetails: Equatable {
     var names: [String] = []
     var conflict = false
     var addOn = false
-    var suggestedDrops: Int { stops ?? orders ?? 1 }
+    var visibleDropLabels = 0
+    var suggestedDrops: Int { stops ?? orders ?? max(1, min(9,visibleDropLabels)) }
     var dropLabel: String {
         if conflict { return "Check counts" }
         if let stops { return stops == 1 ? "1 drop" : "\(stops) drops" }
@@ -156,12 +157,22 @@ struct RouteDetails: Equatable {
         let ps = captures(#"(?<![$.\d:])(\b\d+)[ \t]*pick[ -]?ups?\b"#)
         orders = resolve(os); stops = resolve(ds); pickups = resolve(ps)
         conflict = (!os.isEmpty && orders == nil) || (!ds.isEmpty && stops == nil) || (!ps.isEmpty && pickups == nil)
+        visibleDropLabels = lines.filter {
+            $0.range(of:#"(?i)^(?:customer\s+)?drop[ -]?off(?:\s*#?\d+)?$"#,options:.regularExpression) != nil
+        }.count
+        if let stops, visibleDropLabels > stops { conflict = true }
         addOn = raw.range(of:#"(?i)\b(?:add to route|add[ -]?on|additional order|extra order|additional km)\b|\+\s*\$"#,options:.regularExpression) != nil
         let label = #"(?i)^(?:pick[ -]?up(?:\s+(?:at|from))?|restaurant|merchant|store)(?:\s*#?\d+)?\s*(?:[:·–—-]\s*|\s+|$)"#
         let exclude = #"(?i)(?:\$|@|\d{3,}|^\d+\s|\b(?:unit|apt|street|st|road|rd|lane|ave|avenue|drive|hwy|postcode|phone|customer|drop|deliver|delivery|orders?|instructions|accept|match|decline|pick[ -]?up|km|mins?|minutes?|time|address|guaranteed|location)\b|\d:\d)"#
+        var inDropOff = false
         var next = false
         for line in lines {
             let prefix = line.range(of:label,options:.regularExpression)
+            if line.range(of:#"(?i)^(?:customer\b|drop[ -]?off\b|deliver to\b)"#,options:.regularExpression) != nil {
+                next = false; inDropOff = true; continue
+            }
+            if prefix != nil { inDropOff = false }
+            if inDropOff { continue }
             let labelled = prefix != nil || next
             next = false
             var name = prefix.map { String(line[$0.upperBound...]) } ?? line

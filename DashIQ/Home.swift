@@ -56,7 +56,7 @@ extension Dashboard {
         let shiftNet = shift.reduce(0) { $0 + $1.net } - book.costs(book.start ?? now,now)
         let seconds = max(0,now.timeIntervalSince(book.start ?? now))
         let pace = seconds > 0 ? shiftNet * 3600 / seconds : 0
-        return Tile(color:Color(red:0.078,green:0.122,blue:0.108)) {
+        return Tile(color:palette(0x14201C,0xFFFFFF)) {
             HStack {
                 Circle().fill(book.start == nil ? Color.gray : lime).frame(width:8,height:8)
                 eyebrow(book.start == nil ? "Off shift" : "Live · \(clock(seconds))")
@@ -71,7 +71,7 @@ extension Dashboard {
                 }
                 Spacer()
                 ZStack {
-                    Circle().stroke(.white.opacity(0.09),lineWidth:9)
+                    Circle().stroke(Color.primary.opacity(0.09),lineWidth:9)
                     Circle().trim(from:0,to:CGFloat(ratio)).stroke(lime,style:StrokeStyle(lineWidth:9,lineCap:.round)).rotationEffect(.degrees(-90))
                     Text("\(Int(ratio*100))%").font(.title3.bold().monospacedDigit()).foregroundStyle(lime)
                 }.frame(width:81,height:81).padding(5)
