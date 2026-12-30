@@ -19,6 +19,10 @@ struct Offer: Codable, Identifiable {
     var count: Int?
     var source: String?
     var platform: Platform?
+    var orderCount: Int?
+    var pickupCount: Int?
+    var offeredPay: Double?
+    var timeEstimated: Bool?
     var service: Platform { platform ?? .doorDash }
     var earned: Date { finished ?? date }
     var net: Double { pay - (cost ?? 0) }
@@ -68,9 +72,11 @@ struct OfferFields {
     var km: Double?
     var minutes: Double?
     var count: Int?
+    var route: RouteDetails
     var uncertain: Bool
     static func parse(_ raw: String) -> Self {
         let text = raw.replacingOccurrences(of: ",", with: ".")
+            .replacingOccurrences(of: #"\$\s*\n\s*(?=\d)"#,with:"\\$",options:.regularExpression)
         func values(_ pattern: String) -> [Double] {
             guard let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
             return re.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { m in
@@ -83,12 +89,12 @@ struct OfferFields {
         let distances = values(#"(?<![\d.])(\d+(?:\.\d+)?)\s*km\b"#)
             + values(#"(?<![\d.])(\d{2,4})\s*(?:m|metres|meters)\b"#).map { $0 / 1000 }
         let durations = values(#"(?<![\d.])(\d{1,3})\s*(?:min(?:ute)?s?)\b"#)
-        let stacks = values(#"\b([1-9])\s*(?:orders?|deliveries|drop[ -]?offs?)\b"#)
+        let route = RouteDetails(raw)
         let range = text.range(of: #"\d\s*[-–—]\s*\d+\s*(?:min|km)|\d\s*h(?:r|our)?\b|\$\s*\d+\.\d\s+\d"#, options: [.regularExpression,.caseInsensitive]) != nil
         let pay = unique(amounts), km = unique(distances)
-        let ambiguous = range || pay == nil || km == nil || Set(durations).count > 1 || Set(stacks).count > 1
+        let ambiguous = range || pay == nil || km == nil || Set(durations).count > 1 || route.conflict || route.addOn
         return Self(pay: pay, km: km, minutes: range ? nil : unique(durations),
-                    count: unique(stacks).map { Int($0) }, uncertain: ambiguous)
+                    count: route.stops ?? route.orders, route: route, uncertain: ambiguous)
     }
 }
 
@@ -111,9 +117,64 @@ enum Platform: String, Codable, CaseIterable {
     static func detect(_ text: String) -> Self {
         let lower = text.lowercased()
         let door = ["doordash", "door dash", "dasher", "guaranteed (incl"].contains { lower.contains($0) }
-        let uber = ["uber eats", "ubereats", "uber driver", "trip radar"].contains { lower.contains($0) }
+        let uber = ["uber eats", "ubereats", "uber driver", "trip radar", "incl. expected tip"].contains { lower.contains($0) }
         if door == uber { return .unknown }
         return door ? .doorDash : .uber
+    }
+}
+
+struct RouteDetails: Equatable {
+    var orders: Int?
+    var stops: Int?
+    var pickups: Int?
+    var names: [String] = []
+    var conflict = false
+    var addOn = false
+    var suggestedDrops: Int { stops ?? orders ?? 1 }
+    var dropLabel: String {
+        if conflict { return "Check counts" }
+        if let stops { return stops == 1 ? "1 drop" : "\(stops) drops" }
+        if let orders { return orders == 1 ? "1 order · check drops" : "\(orders) orders · check drops" }
+        return "Check drops"
+    }
+
+    init(_ raw: String) {
+        let lines = raw.components(separatedBy:.newlines).map { $0.trimmingCharacters(in:.whitespaces) }.filter { !$0.isEmpty }
+        func captures(_ pattern: String) -> [Int] {
+            guard let re = try? NSRegularExpression(pattern:pattern,options:.caseInsensitive) else { return [] }
+            return re.matches(in:raw,range:NSRange(raw.startIndex...,in:raw)).compactMap { match in
+                guard let r = Range(match.range(at:1),in:raw) else { return nil }
+                return Int(raw[r])
+            }
+        }
+        func resolve(_ list:[Int]) -> Int? {
+            guard Set(list).count == 1, let n = list.first, (1...9).contains(n) else { return nil }
+            return n
+        }
+        let os = captures(#"(?<![$.\d:])(\b\d+)[ \t]*orders?\b"#) + captures(#"\b(?:orders?|delivery)\s*\((\d+)\)"#)
+        let ds = captures(#"(?<![$.\d:])(\b\d+)[ \t]*(?:deliveries|delivery(?!\s*\()|drop[ -]?offs?|drops?)\b"#)
+        let ps = captures(#"(?<![$.\d:])(\b\d+)[ \t]*pick[ -]?ups?\b"#)
+        orders = resolve(os); stops = resolve(ds); pickups = resolve(ps)
+        conflict = (!os.isEmpty && orders == nil) || (!ds.isEmpty && stops == nil) || (!ps.isEmpty && pickups == nil)
+        addOn = raw.range(of:#"(?i)\b(?:add to route|add[ -]?on|additional order|extra order|additional km)\b|\+\s*\$"#,options:.regularExpression) != nil
+        let label = #"(?i)^(?:pick[ -]?up(?:\s+(?:at|from))?|restaurant|merchant|store)(?:\s*#?\d+)?\s*(?:[:·–—-]\s*|\s+|$)"#
+        let exclude = #"(?i)(?:\$|@|\d{3,}|^\d+\s|\b(?:unit|apt|street|st|road|rd|lane|ave|avenue|drive|hwy|postcode|phone|customer|drop|deliver|delivery|orders?|instructions|accept|match|decline|pick[ -]?up|km|mins?|minutes?|time|address|guaranteed|location)\b|\d:\d)"#
+        var next = false
+        for line in lines {
+            let prefix = line.range(of:label,options:.regularExpression)
+            let labelled = prefix != nil || next
+            next = false
+            var name = prefix.map { String(line[$0.upperBound...]) } ?? line
+            if name.isEmpty { next = true; continue }
+            if !labelled && name.range(of:#"(?i)\b(?:pizza|burger[s]?|sushi|thai|café|cafe|bakery|grill|chicken|noodles|ramen|kfc|mcdonald['’]?s|subway|hungry jack['’]?s|guzman y gomez|oporto|domino['’]?s|red rooster|chatime|boost juice|woolworths|coles)\b"#,options:.regularExpression) == nil { continue }
+            name = name.replacingOccurrences(of:#"(?i)\s*\(?\d+ orders?\)?$"#,with:"",options:.regularExpression)
+            name = name.trimmingCharacters(in:.whitespaces)
+            guard (2...58).contains(name.count), name.contains(where:{ $0.isLetter }),
+                  name.range(of:exclude,options:.regularExpression) == nil,
+                  !names.contains(where:{ $0.lowercased() == name.lowercased() }) else { continue }
+            names.append(name)
+            if names.count == 5 { break }
+        }
     }
 }
 
@@ -122,21 +183,32 @@ struct LiveOffer: Equatable {
     let pay: Double
     let km: Double
     let minutes: Double?
-    let drops: Int
+    let route: RouteDetails
+    var drops: Int { route.suggestedDrops }
+    var needsCheck: Bool { route.conflict || route.addOn || (route.stops == nil && minutes == nil) }
+
+    static func looksLikeCard(_ raw: String) -> Bool {
+        guard raw.contains("$"), raw.utf8.count < 16000 else { return false }
+        let text = raw.lowercased()
+        let actions = text.components(separatedBy:.newlines).filter {
+            $0.range(of:#"^\s*(?:accept|match)(?:\s+(?:offer|order|request|delivery))?(?:\s*\(?\d{1,3}s?\)?)?\s*$"#,options:.regularExpression) != nil
+        }
+        return actions.count == 1 && ["delivery","deliver by","deliveries","pickup","pick up","guaranteed","incl. expected tip","total trip","door dash","doordash","uber eats","orders"].contains { text.contains($0) }
+    }
 
     init?(_ raw: String) {
+        guard Self.looksLikeCard(raw) else { return nil }
         let text = raw.lowercased()
-        guard text.range(of: #"\b(accept|match)\b"#, options:.regularExpression) != nil,
-              ["delivery","deliver by","deliveries","pickup","pick up","guaranteed","incl. expected tip","total trip","door dash","doordash","uber eats"].contains(where: { text.contains($0) }) else { return nil }
         let fields = OfferFields.parse(text)
-        guard !fields.uncertain, let p = fields.pay, let k = fields.km,
+        guard let p = fields.pay, let k = fields.km,
               p > 0, p <= 1000, k > 0, k <= 200,
               (1...600).contains(fields.minutes ?? 1) else { return nil }
+        guard !fields.uncertain || fields.route.conflict || fields.route.addOn else { return nil }
         platform = Platform.detect(text)
         pay = p
         km = k
         minutes = fields.minutes
-        drops = fields.count ?? 1
+        route = fields.route
     }
 }
 

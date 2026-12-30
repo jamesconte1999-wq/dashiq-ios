@@ -52,6 +52,10 @@ struct Ledger: Codable {
 struct Dashboard: View {
     @Environment(\.scenePhase) var phase
     @StateObject var capture = DisplayCapture()
+    @AppStorage("homeLayout") var layout = HomeLayout.focus
+    @State var orders = 0
+    @State var pickupStops = 0
+    @State var checkDrops = false
     @State var platform = Platform.doorDash
     @AppStorage("legacyReturn") var legacyReturn = false
     @State var book = Ledger.load()
@@ -137,11 +141,8 @@ struct Dashboard: View {
             Button("Delete", role:.destructive) { book.offers.removeAll { $0.id == deleting?.id }; book.save() }
             Button("Cancel", role:.cancel) {}
         }
-        .onChange(of:capture.readings.first?.id) { _, _ in
-            guard voice, let reading = capture.readings.first else { return }
-            let q = liveQuote(reading)
-            capture.say(pending.isEmpty ? "\(q.verdict). Estimated \(Int(q.hourly)) dollars per hour." : "Delivery already in progress.")
-        }
+        .onReceive(capture.detected) { reading in speakLive(reading) }
+        .onChange(of:voice) { _, on in if !on { capture.mute(); speech.stopSpeaking(at:.immediate) } }
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "dashiq" else { return }
             lastExplicitScan = Date()

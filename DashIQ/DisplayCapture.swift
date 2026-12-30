@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import ScreenCaptureKit
 import Vision
 import CoreMedia
@@ -9,6 +10,10 @@ final class DisplayCapture: ObservableObject {
     @Published var active = false
     @Published var readings: [Reading] = []
     @Published var frames = 0
+    @Published var latency = 0
+    @Published var matches = 0
+    @Published var hint = "Look for a price, trip distance and action button."
+    let detected = PassthroughSubject<Reading,Never>()
     private var session: AnyObject?
     private let voice = AVSpeechSynthesizer()
 
@@ -25,6 +30,9 @@ final class DisplayCapture: ObservableObject {
             session = driver
             active = true
             frames = 0
+            matches = 0
+            latency = 0
+            hint = "Waiting for the first frame."
             status = "Waiting for iOS approval"
             driver.present()
         } else { status = "Requires iOS 27" }
@@ -40,8 +48,13 @@ final class DisplayCapture: ObservableObject {
     }
 
     func receive(_ offer: LiveOffer) {
-        readings = [Reading(offer:offer)] + Array(readings.prefix(1))
+        let reading = Reading(offer:offer)
+        matches += 1
+        readings = [reading] + Array(readings.prefix(1))
+        detected.send(reading)
     }
+
+    func mute() { voice.stopSpeaking(at:.immediate) }
 
     func say(_ phrase: String) {
         voice.usesApplicationAudioSession = false
@@ -95,6 +108,9 @@ private final class DisplayDriver: NSObject, SCContentSharingPickerObserver, SCS
         Task { @MainActor in
             guard self.owner != nil, self.stream == nil else { return }
             let config = SCStreamConfiguration()
+            let bounds = UIScreen.main.nativeBounds
+            config.width = Int(min(bounds.width,bounds.height))
+            config.height = Int(max(bounds.width,bounds.height))
             config.minimumFrameInterval = CMTime(value:1,timescale:2)
             config.queueDepth = 3
             let next = SCStream(filter:filter, configuration:config, delegate:self)
@@ -127,15 +143,31 @@ private final class DisplayDriver: NSObject, SCContentSharingPickerObserver, SCS
             request.recognitionLanguages = ["en-US"]
             do {
                 try VNImageRequestHandler(cvPixelBuffer:pixel, options:[:]).perform([request])
-                let rows = (request.results ?? []).compactMap { $0.topCandidates(1).first }
-                let weak = rows.contains { $0.confidence < 0.65 && $0.string.contains(where: { $0.isNumber }) }
-                let offer = weak ? nil : LiveOffer(rows.map(\.string).joined(separator:"\n"))
+                let observations = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
+                let rows = observations.compactMap { $0.topCandidates(1).first }
+                let lines = rows.map(\.string)
+                let raw = lines.joined(separator:"\n")
+                let candidate = LiveOffer.looksLikeCard(raw)
+                // Suppress uncertain prices and counts, ignoring unrelated map labels.
+                let weak = candidate && rows.contains { item in
+                    item.confidence < 0.65 && item.string.range(of:#"(?i)\$|\d\s*(?:km|m\b|min|orders?|deliveries|drop|pick)"#,options:.regularExpression) != nil
+                }
+                let offer = candidate && !weak ? LiveOffer(raw) : nil
+                let hint = !candidate ? "No visible offer card." :
+                    weak ? "Unclear price, distance or count. Hold the offer still." :
+                    offer == nil ? "Missing or conflicting figures. Check the driver app." :
+                    "Offer detected. Checking repeated readings."
+                let elapsed = Int((ProcessInfo.processInfo.systemUptime - tick) * 1000)
                 let event = gate.read(offer, at:Date())
                 count += 1
                 let processed = count
                 DispatchQueue.main.async {
                     guard let owner = self.owner else { return }
-                    if processed == 1 || processed % 5 == 0 || event != nil { owner.frames = processed }
+                    if processed == 1 || processed % 5 == 0 || event != nil {
+                        owner.frames = processed
+                        owner.latency = elapsed
+                    }
+                    if owner.hint != hint { owner.hint = hint }
                     if let event { owner.receive(event) }
                 }
             } catch {

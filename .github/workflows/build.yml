@@ -6,6 +6,16 @@ on:
 permissions:
   contents: read
 jobs:
+  model-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Swift syntax and run offer fixtures
+        run: |
+          swiftc -frontend -parse DashIQ/*.swift
+          swiftc DashIQ/Offer.swift tests/main.swift -o /tmp/dashiq-tests
+          /tmp/dashiq-tests
   build:
     runs-on: xcode-27
     timeout-minutes: 20

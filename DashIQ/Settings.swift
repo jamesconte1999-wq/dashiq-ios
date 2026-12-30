@@ -5,6 +5,10 @@ extension Dashboard {
     var settings: some View {
         NavigationStack {
             Form {
+                Section("Dashboard") {
+                    layoutPicker
+                    Text("Focus shows the newest offer first. Compare keeps two recent scans visible. Shift puts earnings and your daily goal first.").font(.footnote)
+                }
                 Section("Optional shortcut") {
                     Text("Create DashIQ Scan in Apple Shortcuts: Take Screenshot → Extract Text from Image (Screenshot) → URL Encode (Text from Image) → Text (dashiq://offer?text= followed by URL Encoded Text) → Open URLs (Text). Assign to AssistiveTouch. This opens native DashIQ and analyses immediately, even without a shift or Photos access. Check the result before deciding in Dasher.").font(.footnote)
                 }
@@ -52,8 +56,8 @@ extension Dashboard {
                     Button("Count promo from now") { promoStart = Date().timeIntervalSince1970 }
                     Text(promoStart == 0 ? "Currently counting all logged completions." : "Counting since " + Date(timeIntervalSince1970:promoStart).formatted()).font(.footnote)
                 }
-                Section("DashIQ 0.3 · Build 7") {
-                    Text("Independent of DoorDash, Uber and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No image or recognised text is saved by DashIQ.").font(.footnote)
+                Section("DashIQ 0.3 · Build 8") {
+                    Text("Independent of DoorDash, Uber and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No screen images or full OCR transcripts are saved. Logged trips include the pickup names you keep.").font(.footnote)
                 }
             }.navigationTitle("Settings").tint(lime)
         }
@@ -69,6 +73,9 @@ struct Finish: View {
     @State private var restaurant:String
     @State private var area:String
     @State private var count:Int
+    @State private var orders:Int
+    @State private var pickups:Int
+    @State private var service:Platform
     init(offer:Offer,save:@escaping (Offer)->Void) {
         self.offer = offer; self.save = save
         let elapsed = max(1,Int(-offer.date.timeIntervalSinceNow/60))
@@ -78,6 +85,9 @@ struct Finish: View {
         _restaurant = State(initialValue:offer.venue ?? "")
         _area = State(initialValue:offer.area ?? "")
         _count = State(initialValue:offer.drops)
+        _orders = State(initialValue:offer.orderCount ?? 0)
+        _pickups = State(initialValue:offer.pickupCount ?? 0)
+        _service = State(initialValue:offer.service)
     }
     var body: some View {
         NavigationStack {
@@ -90,7 +100,12 @@ struct Finish: View {
                     Text("Estimated \(fmt(offer.minutes)) min. Check elapsed time before saving. Leave wait blank if unknown.").font(.footnote)
                 }
                 Section("Learn from this trip") {
-                    TextField("Restaurant",text:$restaurant)
+                    Picker("Platform",selection:$service) {
+                        ForEach(Platform.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                    }
+                    TextField("Pickup names",text:$restaurant,axis:.vertical)
+                    Stepper("Orders · \(orders == 0 ? "Unknown" : String(orders))",value:$orders,in:0...9)
+                    Stepper("Pickups · \(pickups == 0 ? "Unknown" : String(pickups))",value:$pickups,in:0...9)
                     TextField("Area",text:$area)
                 }
             }.navigationTitle(offer.completed ? "Edit trip" : "Complete trip")
@@ -102,7 +117,9 @@ struct Finish: View {
                         v.pay = number(pay); v.actual = minutes.isEmpty ? nil : number(minutes)
                         v.wait = wait.isEmpty ? nil : number(wait)
                         v.venue = restaurant.trimmingCharacters(in:.whitespacesAndNewlines)
-                        v.area = area; v.count = count
+                        v.area = area; v.count = count; v.platform = service
+                        v.orderCount = orders > 0 ? orders : nil
+                        v.pickupCount = pickups > 0 ? pickups : nil
                         if !v.completed { v.finished = Date() }
                         v.completed = true; save(v); dismiss()
                     }.disabled(!valid)

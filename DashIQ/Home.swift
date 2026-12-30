@@ -4,10 +4,14 @@ import Charts
 extension Dashboard {
     var home: some View {
         page("DashIQ") {
+            if #available(iOS 27.0, *) {
+                layoutPicker
+                if layout != .shift { liveDashboard }
+            }
             TimelineView(.periodic(from:.now,by:15)) { context in
                 summary(context.date)
             }
-            if #available(iOS 27.0, *) { liveDashboard }
+            if #available(iOS 27.0, *), layout == .shift { liveDashboard }
             if legacyReturn { dasherButton }
             if book.start == nil {
                 Action("Start shift","play.fill",primary:false) { begin() }
@@ -18,6 +22,7 @@ extension Dashboard {
                 Tile {
                     eyebrow("\(o.service.rawValue) · \(o.drops) drop(s)")
                     Text("\(money(o.pay))  ·  \(fmt(o.km)) km  ·  \(fmt(o.minutes)) min").font(.headline)
+                    if let name = o.venue, !name.isEmpty { Label(name,systemImage:"storefront").font(.subheadline.bold()) }
                     Text("Pause the other driver app while delivering. Resume it after drop-off.").font(.caption)
                     Action("Complete delivery","checkmark.circle.fill") { editing = o }
                 }
@@ -125,6 +130,9 @@ extension Dashboard {
                         Spacer()
                         Text(o.completed ? "Completed" : (o.accepted ? "Pending" : "Declined")).foregroundStyle(o.completed ? lime : sky)
                     }
+                    if let name = o.venue, !name.isEmpty { Label(name,systemImage:"storefront").font(.subheadline.bold()) }
+                    Text("\(o.drops) drop(s) · \(o.orderCount.map { String($0) } ?? "?") order(s) · \(o.pickupCount.map { String($0) } ?? "?") pickup(s)").font(.caption)
+                    if let offered = o.offeredPay, offered != o.pay { Text("Initially offered \(money(offered))").font(.caption).foregroundStyle(sky) }
                     Text("\(o.date.formatted(date:.abbreviated,time:.shortened)) · \(fmt(o.km)) km · \(fmt(o.duration)) min").font(.subheadline)
                     HStack {
                         if o.accepted { Button(o.completed ? "Edit" : "Complete") { editing = o } }
