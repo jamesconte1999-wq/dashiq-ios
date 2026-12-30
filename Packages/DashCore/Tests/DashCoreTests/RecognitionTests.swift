@@ -266,6 +266,48 @@ struct Canvas {
     }
 }
 
+/// Synthetic Dasher stage screens. Pickup names come from the four reported offers; the owner did not supply
+/// photographs of pickup, completion or earnings screens.
+enum StageScreen {
+    static func boxes(_ lines: [(String, Double)]) -> [TextBox] {
+        lines.enumerated().map { i, line in TextBox(line.0, box: Box(0.08, 0.12 + Double(i) * 0.055, 0.8, line.1)) }
+    }
+    static func pickup(_ merchants: [(String, String)], extra: [String] = ["Confirm pickup"]) -> [TextBox] {
+        var lines: [(String, Double)] = [("9:41", 0.016)]
+        for (name, address) in merchants {
+            lines.append((name, 0.022))
+            lines.append((address, 0.016))
+        }
+        lines.append(("Order for Sam", 0.016))
+        for e in extra { lines.append((e, 0.02)) }
+        return boxes(lines)
+    }
+    static let chinesePickup = pickup([("Lane Cove Chinese Kitchen", "105 Burns Bay Rd, Lane Cove")])
+    static let pizzaPickup = pickup([("I Love Pizza", "34 Willoughby Rd, Crows Nest")])
+    static let woolworthsPickup = pickup([("Woolworths", "150 Pacific Hwy, Lane Cove")], extra: ["Start shopping", "Receipt photo"])
+    static let stackedPickup = boxes([
+        ("9:41", 0.016),
+        ("Seven Spices Modern Indian", 0.022),
+        ("Restaurant", 0.022),
+        ("12 Longueville Rd, Lane Cove", 0.016),
+        ("I Love Pizza", 0.022),
+        ("34 Willoughby Rd, Crows Nest", 0.016),
+        ("Order for Sam", 0.016),
+        ("Confirm pickup", 0.02),
+    ])
+    static func completion(amount: String? = nil, time: String? = nil, extra: [String] = []) -> [TextBox] {
+        var lines: [(String, Double)] = [("Delivery complete!", 0.028)]
+        if let time { lines.append((time, 0.018)) }
+        if let amount { lines.append((amount, 0.05)) }
+        lines.append(("Nice work", 0.02))
+        for e in extra { lines.append((e, 0.016)) }
+        return boxes(lines)
+    }
+    static func earnings(_ amount: String, extra: [String] = ["You've earned", "This delivery"]) -> [TextBox] {
+        boxes(([("Delivery Completed", 0.028), (amount, 0.055)] + extra.map { ($0, 0.018) }).map { $0 })
+    }
+}
+
 @Suite struct StageTests {
     func boxes(_ lines: [String]) -> [TextBox] { lines.enumerated().map { TextBox($1, box: Box(0.1, 0.1 + Double($0) * 0.05, 0.6, $1.contains("$") ? 0.05 : 0.02)) } }
     @Test func recognisesStages() {
@@ -275,7 +317,71 @@ struct Canvas {
         #expect(StageReading.read(boxes(["Leave it at the door", "Complete delivery"]))?.stage == .atDropoff)
         let done = StageReading.read(boxes(["Delivery complete!", "$12.40", "Nice work"]))
         #expect(done?.stage == .completed && done?.amount == 12.4)
+        #expect(done?.completedAt == nil, "a completion screen with no printed time stays empty")
         #expect(StageReading.read(boxes(["Settings", "Wi-Fi"])) == nil)
+    }
+    @Test func realOfferCardsAreNotStageScreens() {
+        for card in [Real.chineseKitchen, Real.pizza, Real.woolworths, Real.stacked] {
+            #expect(OfferReader.read(card.boxes, cue: Card.orange)?.usable == true)
+            #expect(StageReading.read(card.boxes) == nil, "\(card.payout) is an offer card")
+        }
+    }
+    @Test func pickupScreensNameTheReportedMerchants() {
+        let kitchen = StageReading.read(StageScreen.chinesePickup)!
+        #expect(kitchen.stage == .atPickup && kitchen.merchants == ["Lane Cove Chinese Kitchen"] && kitchen.place == "105 Burns Bay Rd, Lane Cove")
+        let pizza = StageReading.read(StageScreen.pizzaPickup)!
+        #expect(pizza.stage == .atPickup && pizza.merchants == ["I Love Pizza"])
+        let shop = StageReading.read(StageScreen.woolworthsPickup)!
+        #expect(shop.stage == .atPickup && shop.merchants == ["Woolworths"] && shop.place == "150 Pacific Hwy, Lane Cove")
+        let stacked = StageReading.read(StageScreen.stackedPickup)!
+        #expect(stacked.stage == .atPickup)
+        #expect(stacked.merchants.contains { Names.similarity($0, "Seven Spices Modern Indian Restaurant") > 0.8 })
+        #expect(stacked.merchants.contains { Names.similarity($0, "I Love Pizza") > 0.8 })
+        #expect(StageReading.read(boxes(["Pick up by 6:45 PM", "I Love Pizza", "Arrived at store"]))?.merchants == ["I Love Pizza"])
+    }
+    @Test func completionTimeIsReadOnlyWhenPrinted() {
+        let timed = StageReading.read(StageScreen.completion(amount: "$12.40", time: "Completed at 6:45 PM"))!
+        #expect(timed.stage == .completed && timed.amount == 12.4)
+        #expect(timed.completedAt?.hour == 18 && timed.completedAt?.minute == 45)
+        #expect(timed.completedAt?.day == nil && timed.completedAt?.year == nil, "a clock without a date must not invent one")
+        let dated = StageReading.read(StageScreen.completion(time: "Delivered at 6:45 PM", extra: ["30 December 2026"]))!
+        #expect(dated.completedAt?.hour == 18 && dated.completedAt?.day == 30 && dated.completedAt?.month == 12 && dated.completedAt?.year == 2026)
+        let bare = StageReading.read(StageScreen.completion())!
+        #expect(bare.stage == .completed && bare.amount == nil && bare.completedAt == nil)
+        let statusBar = StageReading.read(boxes(["Delivery complete!", "9:41", "Nice work"]))!
+        #expect(statusBar.completedAt == nil, "the status-bar clock is not a completion time")
+        let deadline = StageReading.read(boxes(["Delivery complete!", "Pick up by 6:45 PM"]))!
+        #expect(deadline.completedAt == nil, "a pickup deadline is not a completion time")
+    }
+    @Test func finalEarningsAmountIsReadWhenClear() {
+        let earned = StageReading.read(StageScreen.earnings("A$10.25"))!
+        #expect(earned.stage == .completed && earned.amount == 10.25)
+        let split = StageReading.read([
+            TextBox("Delivery Completed", box: Box(0.1, 0.15, 0.6, 0.03)),
+            TextBox("A$10.25", box: Box(0.1, 0.25, 0.4, 0.055)),
+            TextBox("DoorDash pay", box: Box(0.1, 0.35, 0.4, 0.018)),
+            TextBox("A$8.00", box: Box(0.1, 0.40, 0.3, 0.02)),
+            TextBox("Customer tip", box: Box(0.1, 0.45, 0.4, 0.018)),
+            TextBox("A$2.25", box: Box(0.1, 0.50, 0.3, 0.02)),
+        ])!
+        #expect(split.amount == 10.25, "the tall trip total wins over the breakdown")
+        let repaired = StageReading.read(boxes(["Delivery complete!", "A$1025", "Nice work"]))
+        #expect(repaired?.amount == nil, "a lost decimal is not a reliable earnings figure")
+        let disagree = [
+            TextBox("Delivery complete!", box: Box(0.1, 0.2, 0.6, 0.03)),
+            TextBox("A$10.25", box: Box(0.1, 0.3, 0.3, 0.05)),
+            TextBox("A$11.00", box: Box(0.1, 0.4, 0.3, 0.05)),
+        ]
+        #expect(StageReading.read(disagree)?.amount == nil, "two equally large amounts are not a single trip total")
+    }
+    @Test func lookalikesDoNotCompleteATrip() {
+        #expect(StageReading.read(boxes(["Earnings history", "This week", "A$148.20", "You've earned"])) == nil)
+        #expect(StageReading.read(boxes(["Weekly summary", "A$412.00", "12 deliveries", "You've earned"])) == nil)
+        #expect(StageReading.read(boxes(["Challenges", "Complete 8 deliveries", "A$20.00 bonus"])) == nil)
+        #expect(StageReading.read(boxes(["This dash", "A$64.10", "You've earned"])) == nil)
+        #expect(StageReading.read(boxes(["Acceptance rate 62%", "A$148.20", "12.4 km"])) == nil)
+        let stillDone = StageReading.read(boxes(["Delivery complete!", "A$10.25", "You've earned", "This delivery"]))
+        #expect(stillDone?.stage == .completed && stillDone?.amount == 10.25)
     }
     @Test func readsBusyLabelsOnlyNextToASuburb() {
         let seen = [TextBox("Very busy", box: Box(0.4, 0.3, 0.2, 0.02)), TextBox("Chatswood", box: Box(0.4, 0.33, 0.2, 0.02)), TextBox("+$3.00", box: Box(0.62, 0.3, 0.1, 0.02))]
