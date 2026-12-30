@@ -41,8 +41,8 @@ import ImageIO
         #expect(o.items == f.expect.items && o.units == f.expect.units)
         if let timer = f.timer { #expect(o.expires.map { abs($0.timeIntervalSinceNow - Double(timer)) < 3 } == true) }
 
-        let reading = OfferReader.read(boxes, cue: cue)!
-        let marks = MapMarks(grid, mapBottom: reading.panelTop, avoiding: reading.labels.map(\.box))
+        let card = try #require(reading, "the still frame must read as an offer")
+        let marks = MapMarks(grid, mapBottom: card.panelTop, avoiding: card.labels.map(\.box))
         print("PINS \(f.file):", marks.pins.map { "(\(String(format: "%.2f %.2f x%.1f", $0.x, $0.y, $0.weight)))" }.joined(separator: " "), "you:", marks.you != nil)
         #expect(marks.you != nil)
         if f.drops.count == 1 {
