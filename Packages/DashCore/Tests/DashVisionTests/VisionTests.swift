@@ -83,7 +83,7 @@ import Vision
         print("Vision probe os=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion) image=\(img.width)x\(img.height) fixture=\(f.file)")
         probe(label: "accurate-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: nil, cue: cue, expect: f.expect)
         probe(label: "accurate-url", handler: VNImageRequestHandler(url: fixtureURL(f), options: [:]), level: .accurate, revision: nil, cue: cue, expect: f.expect)
-        probe(label: "accurate-rev2", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: VNRecognizeTextRequestRevision2, cue: cue, expect: f.expect)
+        probe(label: "accurate-rev3", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: VNRecognizeTextRequestRevision3, cue: cue, expect: f.expect)
         probe(label: "fast-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .fast, revision: nil, cue: cue, expect: f.expect)
     }
 
@@ -110,7 +110,7 @@ import Vision
             return TextBox(top.string, Double(top.confidence), box: Box(b.minX, 1 - b.maxY, b.width, b.height))
         }
         let reading = OfferReader.read(boxes, cue: cue)
-        let fieldsMatch = reading?.platform.rawValue == expect.platform && reading?.pay?.value == expect.pay && reading?.km?.value == expect.km && reading?.minutes?.value == expect.minutes
+        let fieldsMatch = reading?.platform.value.rawValue == expect.platform && reading?.pay?.value == expect.pay && reading?.km?.value == expect.km && reading?.minutes?.value == expect.minutes
         print("Vision probe \(label) ok boxes=\(boxes.count) fieldsMatch=\(fieldsMatch) level=\(level == .fast ? "fast" : "accurate") ms=\(ms)")
     }
 }
