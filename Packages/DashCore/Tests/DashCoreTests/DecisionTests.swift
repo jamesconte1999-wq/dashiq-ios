@@ -88,6 +88,116 @@ let lane = Point(lat: -33.8155, lon: 151.1665)
     }
 }
 
+@Suite struct LessonsArrivalTests {
+    let now = at("2026-12-30 18:30")
+    let prefs = Preferences()
+
+    /// One watched hour in Chatswood with six readable offers, then silence.
+    func watchedHour() -> Journal {
+        var j = Journal()
+        let start = now.addingTimeInterval(-7200), end = now.addingTimeInterval(-3600)
+        j.waits = [Wait(point: .chatswood, start: start, end: end, watched: true)]
+        for k in 0..<6 {
+            var o = done(12, 20, at: start.addingTimeInterval(Double(k) * 400 + 60))
+            o.status = .declined
+            j.offers.append(o)
+        }
+        return j
+    }
+    func lessons(_ j: Journal) -> Lessons { Lessons(j, preferences: prefs, now: now) }
+
+    @Test func arrivalUsesWatchedWaitingOnly() {
+        let learned = lessons(watchedHour())
+        #expect(abs(learned.arrival - 4.2) < 0.001, "six offers in one watched hour, got \(learned.arrival)")
+        #expect(learned.offersSeen == 6 && learned.payoffs.count == 6)
+    }
+    @Test func blindWaitingDoesNotLowerTheBar() {
+        let watched = lessons(watchedHour())
+        var blind = watchedHour()
+        blind.waits.append(Wait(point: .chatswood, start: now.addingTimeInterval(-3500), end: now, watched: false))
+        let after = lessons(blind)
+        #expect(abs(after.arrival - watched.arrival) < 0.001, "screen reading was off, so those hours are not waiting evidence")
+        #expect(after.offersSeen == watched.offersSeen)
+        #expect(abs(after.worth(target: 35) - watched.worth(target: 35)) < 0.001)
+    }
+    @Test func offersSeenOnATripDoNotRaiseArrival() {
+        let watched = lessons(watchedHour())
+        var trip = watchedHour()
+        let during = now.addingTimeInterval(-3000)
+        for k in 0..<8 {
+            var o = done(8, 18, at: during.addingTimeInterval(Double(k) * 120))
+            o.status = .declined
+            trip.offers.append(o)
+        }
+        let after = lessons(trip)
+        #expect(after.offersSeen == 6 && after.payoffs.count == 6)
+        #expect(abs(after.arrival - watched.arrival) < 0.001, "cards while delivering say nothing about waiting, got \(after.arrival)")
+        #expect(abs(after.worth(target: 35) - watched.worth(target: 35)) < 0.001)
+    }
+    @Test func offersDuringUnwatchedHoursAreIgnored() {
+        var j = watchedHour()
+        let blindStart = now.addingTimeInterval(-3500)
+        j.waits.append(Wait(point: .chatswood, start: blindStart, end: now, watched: false))
+        var sneaky = done(30, 15, at: blindStart.addingTimeInterval(120))
+        sneaky.status = .declined
+        j.offers.append(sneaky)
+        let learned = lessons(j)
+        #expect(learned.offersSeen == 6 && abs(learned.arrival - 4.2) < 0.001)
+        #expect(learned.payoffs.allSatisfy { $0.net == 12 })
+    }
+    @Test func importedWaitsWithoutAFlagStillCount() {
+        var j = watchedHour()
+        j.waits[0].watched = nil
+        let learned = lessons(j)
+        #expect(abs(learned.arrival - 4.2) < 0.001 && learned.offersSeen == 6)
+    }
+    @Test func waitBoundarySlackMatchesDemand() {
+        var j = watchedHour()
+        let end = j.waits[0].end
+        var late = done(12, 20, at: end.addingTimeInterval(4))
+        late.status = .declined
+        j.offers.append(late)
+        var tooLate = done(12, 20, at: end.addingTimeInterval(8))
+        tooLate.status = .declined
+        j.offers.append(tooLate)
+        let learned = lessons(j)
+        #expect(learned.offersSeen == 7, "a card four seconds after the wait still belongs to it")
+        #expect(abs(learned.arrival - (7 + 4.5) / 2.5) < 0.001)
+    }
+    @Test func ledgerWithoutWaitsStillLearnsOffers() {
+        var j = Journal()
+        for k in 0..<6 { j.offers.append(done(12, 20, at: now.addingTimeInterval(Double(-k) * 600))) }
+        let learned = lessons(j)
+        #expect(learned.offersSeen == 6 && learned.payoffs.count == 6)
+        #expect(abs(learned.arrival - 7) < 0.001, "no waiting clock yet, so the hour prior stays at 1.5 h")
+    }
+    @Test func onlyUnwatchedWaitsTeachNothing() {
+        var j = Journal()
+        j.waits = [Wait(point: .chatswood, start: now.addingTimeInterval(-7200), end: now, watched: false)]
+        for k in 0..<6 { j.offers.append(done(12, 20, at: now.addingTimeInterval(Double(-k) * 600 - 60))) }
+        let learned = lessons(j)
+        #expect(learned.offersSeen == 0 && learned.payoffs.isEmpty)
+        #expect(abs(learned.arrival - 3) < 0.001, "blind waiting leaves the starter arrival of 3 an hour")
+        #expect(abs(learned.worth(target: 35) - Lessons(Journal(), preferences: prefs, now: now).worth(target: 35)) < 0.001)
+    }
+    @Test func busyWaitingRaisesTheReservation() {
+        var quiet = Journal()
+        quiet.waits = [Wait(point: .chatswood, start: now.addingTimeInterval(-4 * 3600), end: now, watched: true)]
+        var busy = quiet
+        for k in 0..<4 { var o = done(14, 20, at: now.addingTimeInterval(Double(-k) * 3000 - 30)); o.status = .declined; quiet.offers.append(o) }
+        for k in 0..<16 { var o = done(14, 20, at: now.addingTimeInterval(Double(-k) * 800 - 30)); o.status = .declined; busy.offers.append(o) }
+        #expect(lessons(busy).arrival > lessons(quiet).arrival)
+        #expect(lessons(busy).worth(target: 35) > lessons(quiet).worth(target: 35), "more offers an hour means a pickier bar")
+    }
+    @Test func ancientOffersStayOutOfTheReservation() {
+        var j = Journal()
+        for k in 0..<6 { j.offers.append(done(12, 20, at: now.addingTimeInterval(Double(-k) * 600))) }
+        j.offers.append(done(40, 10, at: now.addingTimeInterval(-60 * 86400)))
+        let learned = lessons(j)
+        #expect(learned.offersSeen == 6 && learned.payoffs.allSatisfy { $0.net == 12 })
+    }
+}
+
 @Suite struct DemandTests {
     let now = at("2026-12-30 18:30")
     /// Six past Wednesdays of waiting: productive in Chatswood, dead in Greenwich.
