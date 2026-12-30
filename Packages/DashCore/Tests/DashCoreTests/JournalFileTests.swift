@@ -8,7 +8,13 @@ import Testing
         try! FileManager.default.createDirectory(at: f.folder, withIntermediateDirectories: true)
         return f
     }
-    func journal(_ pay: Double) -> Journal { var j = Journal(); var o = Offer(offered: pay, km: 3, minutes: 18); o.status = .completed; j.offers = [o]; return j }
+    /// One fixed record per amount, so two calls compare equal.
+    func journal(_ pay: Double) -> Journal {
+        var j = Journal(), o = Offer(offered: pay, km: 3, minutes: 18)
+        o.id = UUID(uuidString: "04462840-AC25-4FDD-AB04-0D4A64A20AE2")!; o.date = Date(timeIntervalSinceReferenceDate: 820_000_000); o.status = .completed
+        j.offers = [o]
+        return j
+    }
 
     @Test func savesAndLoads() throws {
         let f = scratch()
