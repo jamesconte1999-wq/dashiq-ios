@@ -7,8 +7,8 @@ extension Dashboard {
             TimelineView(.periodic(from:.now,by:15)) { context in
                 summary(context.date)
             }
-            Action(busy ? "Reading…" : "Scan latest offer","viewfinder") { Task { await latest() } }.disabled(busy)
-            dasherButton
+            if #available(iOS 27.0, *) { liveDashboard }
+            if legacyReturn { dasherButton }
             if book.start == nil {
                 Action("Start shift","play.fill",primary:false) { begin() }
             } else {
@@ -16,8 +16,9 @@ extension Dashboard {
             }
             ForEach(pending) { o in
                 Tile {
-                    eyebrow("In progress · \(o.drops) drop(s)")
+                    eyebrow("\(o.service.rawValue) · \(o.drops) drop(s)")
                     Text("\(money(o.pay))  ·  \(fmt(o.km)) km  ·  \(fmt(o.minutes)) min").font(.headline)
+                    Text("Pause the other driver app while delivering. Resume it after drop-off.").font(.caption)
                     Action("Complete delivery","checkmark.circle.fill") { editing = o }
                 }
             }
@@ -25,16 +26,16 @@ extension Dashboard {
                 TimelineView(.periodic(from:.now,by:60)) { context in rental(context.date) }
             }
             Tile {
-                let total = priorDeliveries + done.reduce(0) { $0 + $1.drops }
+                let total = priorDeliveries + done.filter { $0.service == .doorDash }.reduce(0) { $0 + $1.drops }
                 HStack { eyebrow("Delivery milestones"); Spacer(); Image(systemName:"flag.checkered").foregroundStyle(lime) }
                 Text("Fast Pay count · \(total) / 25").font(.headline)
                 ProgressView(value:Double(min(total,25)),total:25)
                 Text("Personal counter only. Confirm eligibility in Dasher.").font(.caption).foregroundStyle(.secondary)
                 if promo > 0 {
-                    let n = done.filter { $0.earned.timeIntervalSince1970 >= promoStart }.reduce(0) { $0 + $1.drops }
+                    let n = done.filter { $0.service == .doorDash && $0.earned.timeIntervalSince1970 >= promoStart }.reduce(0) { $0 + $1.drops }
                     Text("Promo tracker · \(n) / \(promo)").font(.headline)
                     ProgressView(value:Double(min(n,promo)),total:Double(promo))
-                    Text("All logged drops since reset. Check qualifying orders in Dasher.").font(.caption).foregroundStyle(.secondary)
+                    Text("DoorDash drops since reset. Check qualifying orders in Dasher.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Text("Use only when safely stopped. Open Analyse for a practice offer or manual entry.").font(.footnote).foregroundStyle(.secondary)
@@ -120,6 +121,7 @@ extension Dashboard {
                 Tile {
                     HStack {
                         Text(money(o.pay)).font(.title3.bold())
+                        Text(o.service.rawValue).font(.caption)
                         Spacer()
                         Text(o.completed ? "Completed" : (o.accepted ? "Pending" : "Declined")).foregroundStyle(o.completed ? lime : sky)
                     }
@@ -169,6 +171,7 @@ extension Dashboard {
                         Text("Actual time averaged \(fmt(abs(delta))) min \(delta > 0 ? "over" : "under") estimate across \(measured.count) offers.").font(.subheadline)
                     }
                 }
+                ranking("Platforms",items:items,key:{ $0.service.rawValue })
                 ranking("Restaurants",items:items,key:{ $0.venue ?? "" })
                 ranking("Areas",items:items,key:{ $0.area ?? "" })
                 ranking("Weekdays",items:items,key:{ $0.date.formatted(.dateTime.weekday(.wide)) })

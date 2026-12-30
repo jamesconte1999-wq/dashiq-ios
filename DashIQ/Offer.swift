@@ -18,6 +18,8 @@ struct Offer: Codable, Identifiable {
     var finished: Date?
     var count: Int?
     var source: String?
+    var platform: Platform?
+    var service: Platform { platform ?? .doorDash }
     var earned: Date { finished ?? date }
     var net: Double { pay - (cost ?? 0) }
     var drops: Int { count ?? 1 }
@@ -98,5 +100,60 @@ enum ShortcutOffer {
               let items = parts.queryItems, items.count == 1, items[0].name == "text",
               let text = items[0].value, text.utf8.count <= 16000 else { return nil }
         return text
+    }
+}
+
+enum Platform: String, Codable, CaseIterable {
+    case doorDash = "DoorDash"
+    case uber = "Uber Eats"
+    case unknown = "Other"
+
+    static func detect(_ text: String) -> Self {
+        let lower = text.lowercased()
+        let door = ["doordash", "door dash", "dasher", "guaranteed (incl"].contains { lower.contains($0) }
+        let uber = ["uber eats", "ubereats", "uber driver", "trip radar"].contains { lower.contains($0) }
+        if door == uber { return .unknown }
+        return door ? .doorDash : .uber
+    }
+}
+
+struct LiveOffer: Equatable {
+    let platform: Platform
+    let pay: Double
+    let km: Double
+    let minutes: Double?
+    let drops: Int
+
+    init?(_ raw: String) {
+        let text = raw.lowercased()
+        guard text.range(of: #"\b(accept|match)\b"#, options:.regularExpression) != nil,
+              ["delivery","deliver by","deliveries","pickup","pick up","guaranteed","incl. expected tip","total trip","door dash","doordash","uber eats"].contains(where: { text.contains($0) }) else { return nil }
+        let fields = OfferFields.parse(text)
+        guard !fields.uncertain, let p = fields.pay, let k = fields.km,
+              p > 0, p <= 1000, k > 0, k <= 200,
+              (1...600).contains(fields.minutes ?? 1) else { return nil }
+        platform = Platform.detect(text)
+        pay = p
+        km = k
+        minutes = fields.minutes
+        drops = fields.count ?? 1
+    }
+}
+
+struct LiveGate {
+    private var candidate: LiveOffer?
+    private var previous = Date.distantPast
+    private var recent: [(LiveOffer, Date)] = []
+
+    mutating func read(_ offer: LiveOffer?, at now: Date) -> LiveOffer? {
+        defer { candidate = offer; previous = now }
+        recent.removeAll { now.timeIntervalSince($0.1) > 45 }
+        guard let offer, candidate == offer, now.timeIntervalSince(previous) <= 5 else { return nil }
+        if let index = recent.firstIndex(where: { $0.0 == offer }) {
+            recent[index].1 = now
+            return nil
+        }
+        recent.append((offer, now))
+        return offer
     }
 }

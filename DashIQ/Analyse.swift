@@ -36,7 +36,7 @@ extension Dashboard {
         guard p > 0, p <= 10000, k > 0, k <= 1000, m >= 1, m <= 1440 else { return nil }
         let cost = k * (1 + extraDistance) * (bike ? costBike : costCar)
         let o = Offer(pay:p,km:k,minutes:m,venue:venue.trimmingCharacters(in:.whitespacesAndNewlines),area:area,
-                      vehicle:vehicle,cost:cost,count:drops,source:source)
+                      vehicle:vehicle,cost:cost,count:drops,source:source,platform:platform)
         return Quote(offer:o,target:target,floorKM:minimumPayPerKM)
     }
     var analyse: some View {
@@ -60,6 +60,9 @@ extension Dashboard {
                 HStack { eyebrow(demo ? "Example · no logging" : "Offer details"); Spacer()
                     Button("Clear") { reset() }
                 }
+                Picker("Platform",selection:$platform) {
+                    ForEach(Platform.allCases,id:\.self) { Text($0.rawValue).tag($0) }
+                }.pickerStyle(.segmented)
                 HStack {
                     entry("Pay · $",$pay)
                     entry("Trip · km",$km)
@@ -82,16 +85,17 @@ extension Dashboard {
                     if show { demo = true; pay = "14.50"; km = "2.4"; mins = "17"; notice = "Example only · nothing will be saved."; announce() }
                 }
             }
-            Text("Check every figure while stopped. Logging only updates DashIQ. Accept or decline in Dasher.").font(.footnote).foregroundStyle(.secondary)
+            Text("Check every figure while stopped. Logging only updates DashIQ. Decide in the driver app.").font(.footnote).foregroundStyle(.secondary)
         }.safeAreaInset(edge:.bottom,spacing:0) {
             VStack(spacing:8) {
                 if let q = quote, !review && !demo && !busy {
+                    if !pending.isEmpty { Text("Finish your current trip on Home first.").font(.caption) }
                     HStack {
                         Action("Log decline","xmark",primary:false) { log(q.offer,false) }
-                        Action("Log accept","checkmark") { log(q.offer,true) }
+                        Action("Log accept","checkmark") { log(q.offer,true) }.disabled(!pending.isEmpty)
                     }
                 }
-                dasherButton
+                if legacyReturn && platform == .doorDash { dasherButton }
             }.padding(.horizontal,17).padding(.vertical,9).background(.ultraThinMaterial)
         }
     }
@@ -198,7 +202,7 @@ extension Dashboard {
         applyRecognisedText(raw, id:nil, caution:"", weak:false)
     }
     func applyRecognisedText(_ raw: String, id: String?, caution: String, weak: Bool) {
-        reset(); source = id
+        reset(); source = id; platform = Platform.detect(raw)
         rawPreview = raw
         let fields = OfferFields.parse(raw)
         pay = fields.pay.map { String($0) } ?? ""; km = fields.km.map { String($0) } ?? ""

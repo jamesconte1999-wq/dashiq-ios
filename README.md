@@ -4,7 +4,18 @@ Independent offline delivery journal for iPhone, iOS 17 or later. No account, pa
 ## Install on Windows
 In GitHub Actions open the successful Build DashIQ iOS run, download DashIQ-iOS and extract DashIQ.ipa. Sign locally with a trusted installer such as [iLoader](https://iloader.app/). Connect and trust your unlocked iPhone, import the IPA, and follow developer trust and Developer Mode prompts. Never put credentials or pairing files in GitHub or chat. Free signing typically needs refreshing every seven days. Keep the same signing account and bundle identifier and install over an existing copy to preserve local data. The old v0.2 snapshot is left untouched. Use backup/v0.2.0 to rebuild the previous version.
 
-## One-tap scan (build 6)
+## Live offers · Build 7 beta
+
+Requires Xcode 27 and a physical iPhone on iOS 27 or newer for display capture. Earlier versions retain Analyse and manual entry. On Home, enable Speak verdicts if desired, tap Start display capture and approve full display in the system picker. Switch to the driver app to expose an offer. No Photos or Shortcuts setup is required. Only visible content is available. Other apps and notifications may be visible to the scanner. Stop before opening private content. Stop from Home or iOS screen sharing controls. Ending the shift also requests capture stop.
+
+Vision reads at most about once per second (half as often under low power or serious thermal pressure). Only two matching readings with an offer action and delivery context qualify. Multiple amounts or distances, static screens without a second frame, protected content and ambiguous text can lead to missed offers. Matching numbers can still be wrong. No video files, mic input, uploads or automatic decisions. Home shows the two most recent readings under a minute old. Availability must be checked manually. Only logged offers enter history. Older logs are treated as DoorDash. Use Other when the platform is unclear. Fast Pay and promo counts exclude other platforms.
+
+### Device checks before relying on this
+- Cancel the picker, then start it. Check that the frame count advances when switching apps. Try a nonsensitive test screen showing Delivery, $12.50, 2.8 km, 15 min and Accept with a changing clock. Check one verdict and no duplicate. Try a second offer with different figures and then ambiguous prices.
+- Check background audio, elapsed time to verdict, portrait orientation, temperature and battery over a short session. Verify that stopping clears the live panel and the system sharing indicator disappears.
+- Check platform attribution, log a test offer, relaunch to verify saved state and delete the test entry. Confirm that pending trips block overlapping accepts. Use Analyse if capture misses a card.
+
+## Optional legacy shortcut
 Create a shortcut named DashIQ Scan with these actions:
 1. Take Screenshot
 2. Extract Text from Image (Screenshot)
@@ -18,7 +29,7 @@ Assign it to AssistiveTouch. It sends the recognised text directly to the native
 1. Try Analyse → Try an example. Clear it afterwards. Check area, vehicle, costs and targets in Settings. Enter prior completed deliveries excluding those logged here.
 2. If using Lime, set the other shift fee to zero. Enter actual pass start, price, duration and minutes. Manually update used minutes from Lime. A pass is expensed on activation. Shift net excludes purchases before that shift.
 3. Optionally enable speech and scan on return. Full Photos access allows automatic discovery of new screenshots. Limited access only sees permitted items. Use the photo button for individual images. During a shift leave a blank offer on Home, Analyse or Insights. Take a screenshot while safely stopped and switch back within 90 seconds. Any new screenshot may be processed locally. If it has not synced into Photos yet, tap Scan latest offer. No overlay or continuous background capture.
-4. Check the numbers, including whether the payout covers all drops. Auto time uses your speed, extra distance, pickup wait and four minutes per additional drop. Trip net excludes fixed fees and tax. A strong result meets both thresholds, borderline meets at least 80% of both. OCR can make mistakes. Always decide in Dasher.
+4. Check the numbers, including whether the payout covers all drops. Auto time uses your speed, extra distance, pickup wait and four minutes per additional drop. Trip net excludes fixed fees and tax. A strong result meets both thresholds, borderline meets at least 80% of both. OCR can make mistakes. Always decide in the driver app.
 5. Log accept or decline here. Complete on Home, confirming actual pay, elapsed minutes, restaurant and optional wait. Review history on Insights. End the shift when offline. Earnings are estimates. v0.2 records lack historical cost and session details.
 6. Promo and Fast Pay counters are personal tracking aids. Confirm eligibility, actual earnings and pass details in the respective apps.
 

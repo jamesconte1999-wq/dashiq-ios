@@ -51,6 +51,9 @@ struct Ledger: Codable {
 }
 struct Dashboard: View {
     @Environment(\.scenePhase) var phase
+    @StateObject var capture = DisplayCapture()
+    @State var platform = Platform.doorDash
+    @AppStorage("legacyReturn") var legacyReturn = false
     @State var book = Ledger.load()
     @Environment(\.openURL) var openURL
     @State var shortcutHelp = false
@@ -126,13 +129,18 @@ struct Dashboard: View {
         .alert("End shift?",isPresented:$confirmEnd) {
             Button("End shift") {
                 if let start = book.start { book.sessions.append(Session(start:start,end:Date())) }
-                book.start = nil; book.save()
+                capture.stop(); book.start = nil; book.save()
             }
             Button("Cancel",role:.cancel) {}
         } message: { Text("Your earnings and history will stay on this phone. Pending offers stay open.") }
         .alert("Delete this entry?",isPresented:Binding(get:{ deleting != nil },set:{ if !$0 { deleting = nil } })) {
             Button("Delete", role:.destructive) { book.offers.removeAll { $0.id == deleting?.id }; book.save() }
             Button("Cancel", role:.cancel) {}
+        }
+        .onChange(of:capture.readings.first?.id) { _, _ in
+            guard voice, let reading = capture.readings.first else { return }
+            let q = liveQuote(reading)
+            capture.say(pending.isEmpty ? "\(q.verdict). Estimated \(Int(q.hourly)) dollars per hour." : "Delivery already in progress.")
         }
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "dashiq" else { return }
@@ -157,11 +165,11 @@ struct Dashboard: View {
             if value == .background { lastBackground = Date(); speech.stopSpeaking(at:.immediate) }
             if value == .active, let since = lastBackground {
                 lastBackground = nil
-                if autoRead && book.start != nil && !busy && editing == nil && !passSheet && tab != 3 {
+                if !capture.active && autoRead && book.start != nil && !busy && editing == nil && !passSheet && tab != 3 {
                     Task {
                         for delay in [450, 650, 1000, 1500] {
                             try? await Task.sleep(for:.milliseconds(delay))
-                            if phase != .active || (lastExplicitScan.map { $0 >= since } ?? false) { break }
+                            if capture.active || phase != .active || (lastExplicitScan.map { $0 >= since } ?? false) { break }
                             if await latest(since:since) { break }
                         }
                     }

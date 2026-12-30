@@ -5,7 +5,7 @@ extension Dashboard {
     var settings: some View {
         NavigationStack {
             Form {
-                Section("One-tap scan") {
+                Section("Optional shortcut") {
                     Text("Create DashIQ Scan in Apple Shortcuts: Take Screenshot → Extract Text from Image (Screenshot) → URL Encode (Text from Image) → Text (dashiq://offer?text= followed by URL Encoded Text) → Open URLs (Text). Assign to AssistiveTouch. This opens native DashIQ and analyses immediately, even without a shift or Photos access. Check the result before deciding in Dasher.").font(.footnote)
                 }
                 Section("Photo fallback") {
@@ -20,6 +20,7 @@ extension Dashboard {
                     Text("While a shift is running, returning to Home, Analyse or Insights can read a new accessible screenshot from the last 90 seconds. Clear the current offer first. Any screenshot may be read. Full access finds new images automatically. The photo picker works without it.").font(.footnote).foregroundStyle(.secondary)
                 }
                 Section("Back to Dasher") {
+                    Toggle("Show shortcut button",isOn:$legacyReturn)
                     Text("In Apple Shortcuts, create Back to Dasher with one Open App action set to the Dasher driver app. Test it once. The red button on Home and Analyse runs it without logging a decision. A new scan can replace the previous unlogged scan after you return.").font(.footnote)
                 }
                 Section("Profile") {
@@ -51,8 +52,8 @@ extension Dashboard {
                     Button("Count promo from now") { promoStart = Date().timeIntervalSince1970 }
                     Text(promoStart == 0 ? "Currently counting all logged completions." : "Counting since " + Date(timeIntervalSince1970:promoStart).formatted()).font(.footnote)
                 }
-                Section("DashIQ 0.3 · Build 6") {
-                    Text("Independent of DoorDash and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No image or recognised text is saved by DashIQ.").font(.footnote)
+                Section("DashIQ 0.3 · Build 7") {
+                    Text("Independent of DoorDash, Uber and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No image or recognised text is saved by DashIQ.").font(.footnote)
                 }
             }.navigationTitle("Settings").tint(lime)
         }
