@@ -1,0 +1,11 @@
+.build/
+build/
+*.xcodeproj/
+Payload/
+*.ipa
+*-Info.plist
+xcodebuild*.log
+__pycache__/
+.DS_Store
+*.xcresult
+screens/
