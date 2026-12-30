@@ -110,6 +110,7 @@ struct Dashboard: View {
             PassForm(existing:book.passes) { pass in
                 book.passes.removeAll { $0.id == pass.id }
                 book.passes.append(pass)
+                book.expenses.removeAll { pass.active($0.date) }
                 book.save()
             }
         }

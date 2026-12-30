@@ -145,7 +145,7 @@ struct PassForm:View {
                     Text("Expires " + pass.end.formatted()).foregroundStyle(.secondary)
                     if overlap { Text("Dates overlap another saved pass.").foregroundStyle(.orange) }
                 }
-                Text("This tracker is manual. The price is deducted once on activation, even when a shift starts later.").font(.footnote)
+                Text("This tracker is manual. The price counts once on activation and replaces any e-bike shift fees within the pass period.").font(.footnote)
             }.navigationTitle("Lime pass").toolbar {
                 ToolbarItem(placement:.cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement:.confirmationAction) {

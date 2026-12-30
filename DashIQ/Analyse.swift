@@ -53,18 +53,21 @@ extension Dashboard {
                     }.disabled(quote == nil)
                 }
             }.disabled(busy)
-            if let q = quote, !review && !demo && !busy {
-                HStack {
-                    Action("Log decline","xmark",primary:false) { log(q.offer,false) }
-                    Action("Log accept","checkmark") { log(q.offer,true) }
-                }
-            } else if !busy && !review {
+            if !busy && !review && (quote == nil || demo) {
                 Action(demo ? "Exit example" : "Try an example","sparkles",primary:false) {
                     let show = !demo; reset()
                     if show { demo = true; pay = "14.50"; km = "2.4"; mins = "17"; notice = "Example only · nothing will be saved."; announce() }
                 }
             }
             Text("Check every figure while stopped. Logging only updates DashIQ. Accept or decline in Dasher.").font(.footnote).foregroundStyle(.secondary)
+        }.safeAreaInset(edge:.bottom,spacing:0) {
+            if let q = quote, !review && !demo && !busy {
+                HStack {
+                    Action("Log decline","xmark",primary:false) { log(q.offer,false) }
+                    Action("Log accept","checkmark") { log(q.offer,true) }
+                }
+                .padding(.horizontal,17).padding(.vertical,9).background(.ultraThinMaterial)
+            }
         }
     }
     func entry(_ label:String,_ value:Binding<String>,_ hint:String = "0") -> some View {
@@ -83,6 +86,7 @@ extension Dashboard {
                 Text(money(q.hourly)).font(.system(size:46,weight:.bold,design:.rounded)).tracking(-1.4).minimumScaleFactor(0.6).lineLimit(1)
                 Text("/ hr").foregroundStyle(.secondary)
             }
+            Text("\(money(q.offer.pay))  ·  \(fmt(q.offer.km)) km  ·  \(fmt(q.offer.minutes)) min  ·  \(q.offer.drops) \(q.offer.drops == 1 ? "drop" : "drops")").font(.subheadline.bold()).foregroundStyle(color)
             HStack { stat("Trip net",money(q.offer.net)); stat("Gross / km",money(q.offer.perKM)); stat("Time limit","\(q.limit) min") }
             Divider()
             Text(q.offer.perKM < minimumPayPerKM ? "Below your \(money(minimumPayPerKM))/km minimum." :
@@ -145,6 +149,7 @@ extension Dashboard {
         if let since {
             guard let date = asset.creationDate, date >= since.addingTimeInterval(-1), age <= 90, id != seenAsset else { return }
         }
+        if auto && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty || phase != .active) { return }
         tab = 1
         if book.offers.contains(where:{ $0.source == id }) { notice = "Already logged. Check Insights → History."; return }
         let optionsImage = PHImageRequestOptions()
