@@ -66,12 +66,19 @@ struct OfferEditor: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State var offer: Offer
-    @State private var pay: String, tip: String, actual: String, wait: String, names: String
+    @State private var pay: String
+    @State private var tip: String
+    @State private var actual: String
+    @State private var wait: String
+    @State private var names: String
     init(offer: Offer) {
         _offer = State(initialValue: offer)
         func n(_ v: Double?) -> String { v.map { String(format: "%g", $0) } ?? "" }
-        _pay = State(initialValue: String(format: "%.2f", offer.pay)); _tip = State(initialValue: n(offer.tip)); _actual = State(initialValue: n(offer.actualMinutes))
-        _wait = State(initialValue: n(offer.waitMinutes)); _names = State(initialValue: offer.merchants.joined(separator: " + "))
+        _pay = State(initialValue: String(format: "%.2f", offer.pay))
+        _tip = State(initialValue: n(offer.tip))
+        _actual = State(initialValue: n(offer.actualMinutes))
+        _wait = State(initialValue: n(offer.waitMinutes))
+        _names = State(initialValue: offer.merchants.joined(separator: " + "))
     }
     private func number(_ s: String) -> Double? { Double(s.replacingOccurrences(of: ",", with: ".")) }
     var body: some View {

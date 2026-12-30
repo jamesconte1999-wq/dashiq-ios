@@ -28,6 +28,7 @@ struct ReturnIntent: AppIntent {
     static let description = IntentDescription("Opens DashIQ after you have dealt with an offer. Does nothing during a delivery or off shift.")
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     @MainActor func perform() async throws -> some IntentResult {
+        AppModel.shared.leftDriverApp()
         guard AppModel.shared.shouldReturn, systemContext.currentMode.canContinueInForeground else { return .result() }
         try? await continueInForeground(alwaysConfirm: false)
         return .result()

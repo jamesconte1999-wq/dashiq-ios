@@ -65,6 +65,29 @@ struct OfferDeck: View {
     }
 }
 
+/// Shown once the offer has left the screen. iOS gives no sign of which button was tapped, so this asks straight away.
+struct OutcomeCard: View {
+    @Environment(AppModel.self) private var model
+    var card: LiveCard
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Did you take this offer?").font(.title2.bold()).foregroundStyle(Ink.text)
+                    Text("\(Format.money(card.offer.pay)) · \(card.offer.merchants.first ?? card.offer.platform.rawValue)").font(.headline).foregroundStyle(Ink.soft).lineLimit(1)
+                }
+                Spacer()
+                if let a = card.picture?.assessment { Text("\(Format.dollars(a.hourly.mid))/h").font(.figure(24, .bold)).foregroundStyle(a.verdict.tint) }
+            }
+            HStack(spacing: 10) {
+                BigButton("Declined", "xmark", .quiet) { model.decline(card.id) }
+                BigButton("Accepted", "checkmark") { model.accept(card.id) }
+            }
+            Text("DashIQ answers this itself when the driver app shows the pickup screen.").font(.caption).foregroundStyle(Ink.soft)
+        }
+    }
+}
+
 struct Countdown: View {
     var offer: LiveOffer, gone: Date?, now: Date
     var body: some View {

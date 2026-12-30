@@ -30,7 +30,9 @@ import ImageIO
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         print("OCR \(f.file) \(ms) ms:", boxes.map { "\($0.text) [\(String(format: "%.2f", $0.confidence))]" }.joined(separator: " | "))
         var tracker = OfferTracker()
-        _ = tracker.ingest(OfferReader.read(boxes, cue: cue), at: Date())
+        let reading = OfferReader.read(boxes, cue: cue)
+        print("CUE \(f.file):", cue.button.map { "\($0.tint) \($0.box)" } ?? "no button", "READING:", reading.map { "pay \(String(describing: $0.pay)) km \(String(describing: $0.km)) min \(String(describing: $0.minutes)) merchants \($0.merchants.map(\.name))" } ?? "nil")
+        _ = tracker.ingest(reading, at: Date())
         let o = try #require(tracker.live, "one still frame must be enough")
         #expect(o.platform.rawValue == f.expect.platform && o.pay == f.expect.pay && o.km == f.expect.km && o.minutes == f.expect.minutes)
         #expect(o.pickups == f.expect.pickups && o.merchants.count == f.expect.merchants.count, "\(o.merchants)")
@@ -53,6 +55,7 @@ import ImageIO
     @Test func carefulCropAgrees() throws {
         let f = Fixture.all[0]
         let boxes = try ScreenText.read(image(f), region: Box(0, 0.4, 1, 0.6), careful: true)
+        print("CROP:", boxes.map { "\($0.text) @\(String(format: "%.2f", $0.box.midY))" }.joined(separator: " | "))
         #expect(OfferReader.read(boxes)?.pay?.value == f.expect.pay)
     }
 }

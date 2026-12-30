@@ -144,6 +144,13 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
         send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((process.systemUptime - start) * 1000), seen: seen))
     }
 
+    /// Pixel size of the display, so small text is captured at full resolution.
+    static func nativePixels() -> (Int, Int)? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let screen = (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.screen else { return nil }
+        let size = screen.nativeBounds.size
+        return size.width > 0 && size.height > 0 ? (Int(size.width), Int(size.height)) : nil
+    }
     #if targetEnvironment(simulator)
     func present() {}
     func close() {}
@@ -179,13 +186,12 @@ extension CaptureSession: SCContentSharingPickerObserver, SCStreamDelegate, SCSt
         Task { @MainActor in
             guard self.stream == nil else { return }
             let config = SCStreamConfiguration()
-            // Full resolution keeps small text legible. Four frames a second is ample and saves battery.
-            let screen = UIScreen.main.nativeBounds.size
-            config.width = Int(screen.width)
-            config.height = Int(screen.height)
-            config.minimumFrameInterval = CMTime(value: 1, timescale: 4)
-            config.pixelFormat = kCVPixelFormatType_32BGRA
-            config.queueDepth = 4
+            // Full resolution keeps small text legible. Frame rate, pixel format and queue depth are not
+            // adjustable on iOS; SamplingPolicy decides which of the delivered frames are worth reading.
+            if let pixels = Self.nativePixels() {
+                config.width = pixels.0
+                config.height = pixels.1
+            }
             let next = SCStream(filter: filter, configuration: config, delegate: self)
             self.stream = next
             do {

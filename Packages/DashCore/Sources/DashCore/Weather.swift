@@ -9,6 +9,9 @@ public struct Sky: Codable, Equatable, Sendable {
         public var wind: Double
         public var gust: Double?
         public var id: Date { time }
+        public init(time: Date, temperature: Double, rain: Double, rainChance: Int?, wind: Double, gust: Double?) {
+            self.time = time; self.temperature = temperature; self.rain = rain; self.rainChance = rainChance; self.wind = wind; self.gust = gust
+        }
     }
     public enum Source: String, Codable, Sendable { case openMeteo = "Open-Meteo", metNorway = "MET Norway" }
 
@@ -28,6 +31,12 @@ public struct Sky: Codable, Equatable, Sendable {
     public var sunset: Date?
     public var uv: Double?
     public var source: Source
+
+    public init(point: Point, fetched: Date, temperature: Double, feelsLike: Double?, humidity: Double?, wind: Double, gust: Double?, windFrom: Double?, rain: Double, code: Int?, isDay: Bool,
+                hours: [Hour], sunset: Date?, uv: Double?, source: Source) {
+        self.point = point; self.fetched = fetched; self.temperature = temperature; self.feelsLike = feelsLike; self.humidity = humidity; self.wind = wind; self.gust = gust
+        self.windFrom = windFrom; self.rain = rain; self.code = code; self.isDay = isDay; self.hours = hours; self.sunset = sunset; self.uv = uv; self.source = source
+    }
 
     public var symbol: String {
         if let code {

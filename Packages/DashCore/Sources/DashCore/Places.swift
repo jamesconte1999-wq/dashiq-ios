@@ -14,6 +14,7 @@ public struct ResolvedPlace: Codable, Equatable, Sendable {
     public var point: Point
     public var source: PlaceSource
     public var score: Double
+    public init(name: String, point: Point, source: PlaceSource, score: Double) { self.name = name; self.point = point; self.source = source; self.score = score }
 }
 
 public enum Names {

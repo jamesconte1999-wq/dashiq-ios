@@ -93,20 +93,35 @@ struct Deck: View {
     var openManual: () -> Void, openMode: () -> Void
     var body: some View {
         VStack(spacing: 10) {
+            if let problem = model.saveProblem {
+                Banner(text: "Not saved: \(problem)", symbol: "externaldrive.badge.exclamationmark", action: "Retry") { model.retrySave() }.foregroundStyle(Ink.red)
+            }
             if let notice = model.notice { Banner(text: notice, symbol: "info.circle.fill", action: "Dismiss") { model.notice = nil } }
             if let undo = model.undo { Banner(text: undo.text, symbol: "checkmark.circle.fill", action: "Undo") { model.performUndo() } }
+            else if let recent = declinedJustNow {
+                Banner(text: "\(Format.money(recent.offer.pay)) logged as declined", symbol: "xmark.circle.fill", action: "I accepted it") { model.accept(recent.id) }
+            }
             card
         }
         .animation(.snappy(duration: 0.28), value: model.visibleCards).animation(.snappy(duration: 0.28), value: model.lifecycle.stage)
         .animation(.snappy(duration: 0.28), value: model.question).animation(.snappy(duration: 0.28), value: model.onShift)
+    }
+    /// An offer the driver app showed as declined a moment ago, in case that reading was wrong.
+    private var declinedJustNow: LiveCard? {
+        guard model.trip == nil, model.question == nil, model.lifecycle.pendingOffer == nil else { return nil }
+        return model.cards.last { c in
+            guard let gone = c.gone, Date().timeIntervalSince(gone) < 600 else { return false }
+            return model.journal.offers.first { $0.id == c.id }?.status == .declined
+        }
     }
     @ViewBuilder private var card: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let cards = model.visibleCards
             Group {
                 if model.question == .completed || model.trip != nil { TripCard() }
-                else if let top = cards.last { OfferDeck(card: top, others: Array(cards.dropLast()), now: context.date) }
+                else if let top = cards.last, top.gone == nil { OfferDeck(card: top, others: Array(cards.dropLast()), now: context.date) }
                 else if model.question == .accepted, let offer = model.pendingOffer { AskCard(offer: offer) }
+                else if let top = cards.last { OutcomeCard(card: top) }
                 else if model.isPaused { BreakCard() }
                 else if model.onShift { WaitingCard(now: context.date, openManual: openManual, openMode: openMode) }
                 else { ReadyCard(openMode: openMode, openManual: openManual) }

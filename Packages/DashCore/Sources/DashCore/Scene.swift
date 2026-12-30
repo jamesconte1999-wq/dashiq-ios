@@ -34,7 +34,8 @@ public struct PixelGrid: Sendable {
 
 public struct SceneCue: Equatable, Sendable {
     public enum Tint: String, Sendable { case orangeRed, green }
-    public struct Button: Equatable, Sendable { public var box: Box; public var tint: Tint }
+    public struct Button: Equatable, Sendable { public var box: Box; public var tint: Tint
+        public init(box: Box, tint: Tint) { self.box = box; self.tint = tint } }
     public var button: Button?
     public init(button: Button?) { self.button = button }
 

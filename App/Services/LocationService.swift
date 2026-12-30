@@ -11,7 +11,9 @@ import UIKit
     private(set) var fixed: Date?
     var onMove: ((Point, Double?) -> Void)?
     private let manager = CLLocationManager()
-    private var wanted = false, precise = false, background = false
+    private var wanted = false
+    private var precise = false
+    private var background = false
 
     override init() {
         super.init()

@@ -11,7 +11,10 @@ struct ManualOffer: View {
     @State private var item: PhotosPickerItem?
     @State private var busy = false
     @State private var message = ""
-    @State private var pay = "", km = "", minutes = "", restaurant = ""
+    @State private var pay = ""
+    @State private var km = ""
+    @State private var minutes = ""
+    @State private var restaurant = ""
     @State private var drops = 1
     @State private var platform = Platform.doorDash
     @State private var scanned: LiveOffer?
@@ -123,8 +126,12 @@ struct ManualOffer: View {
     }
     private func fill(_ o: LiveOffer) {
         scanned = o
-        pay = String(format: "%.2f", o.pay); km = String(format: "%g", o.km); minutes = o.minutes.map { String(format: "%g", $0) } ?? ""
-        restaurant = o.merchants.joined(separator: " + "); drops = o.drops; platform = o.platform
+        pay = String(format: "%.2f", o.pay)
+        km = String(format: "%g", o.km)
+        minutes = o.minutes.map { String(format: "%g", $0) } ?? ""
+        restaurant = o.merchants.joined(separator: " + ")
+        drops = o.drops
+        platform = o.platform
         assess()
     }
 }

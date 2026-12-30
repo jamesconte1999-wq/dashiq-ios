@@ -53,6 +53,8 @@ enum MapLayer: String, CaseIterable, Identifiable {
     private(set) var worth = 0.0
     private(set) var guide: [Point] = []
     private(set) var undo: (text: String, state: Store.State, until: Date)?
+    /// Set while the latest save has failed. Shown until a save succeeds.
+    private(set) var saveProblem: String?
     var layer = MapLayer.demand { didSet { if layer != oldValue { replan() } } }
     var notice: String?
     var showShortcutHelp = false
@@ -87,13 +89,14 @@ enum MapLayer: String, CaseIterable, Identifiable {
         location.onMove = { [weak self] p, v in self?.moved(p, v) }
         prompts.onAnswer = { [weak self] id, action in self?.answered(id, action) }
         prompts.prepare()
+        store.onSaveResult = { [weak self] problem in self?.saved(problem) }
         clock = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
                 self?.tick()
             }
         }
-        if store.note != nil { persist() }
+        if store.note != nil { persist(now: true) }
         configureServices()
         replan()
     }
@@ -442,6 +445,11 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
     /// Come back only after an offer, while waiting. Never during a delivery, when the rider may be opening maps.
     var shouldReturn: Bool { onShift && !isPaused && trip == nil && lifecycle.pendingOffer == nil && Date().timeIntervalSince(lastOfferActivity) < 180 }
+    /// The rider left a driver app. If an offer was on screen, it is gone now, so its outcome can be worked out straight away.
+    func leftDriverApp() {
+        guard !isDemo, capture.isLive, trip == nil else { return }
+        perform(lifecycle.tick(Date().addingTimeInterval(31)))
+    }
 
     func openDriver(_ platform: Platform) { DriverApps.open(platform) { self.showShortcutHelp = true } }
 
@@ -458,6 +466,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
         case .background:
             capture.setInFront(false)
             persist(now: true)
+            store.flush()
         default: break
         }
         updateActivity()
@@ -505,19 +514,22 @@ enum MapLayer: String, CaseIterable, Identifiable {
         planned = (now, at.map { Cell($0) })
         planning?.cancel()
         planning = Task {
-            struct Plan: Sendable { var lessons: Lessons; var demand: Demand; var spots: [Place]; var advice: Advice?; var here: OfferRate?; var heat: [HeatCell]; var guide: [Point]; var worth: Double }
             let plan = await Task.detached(priority: .utility) { () -> Plan in
-                let lessons = Lessons(j, preferences: p, now: now), demand = Demand(j, now: now, signals: s, gazetteer: a.gazetteer)
+                let lessons = Lessons(j, preferences: p, now: now)
+                let demand = Demand(j, now: now, signals: s, gazetteer: a.gazetteer)
                 var spots = j.spots.map { Place(name: $0.name, point: $0.point) }
                 for c in a.gazetteer.clusters() where spots.allSatisfy({ $0.point.km(to: c.point) > 0.6 }) { spots.append(c) }
-                var advice: Advice?, guide: [Point] = []
+                var advice: Advice?
+                var guide: [Point] = []
                 if let at {
+                    let left: Double? = p.finishBy.map { $0.timeIntervalSince(now) / 60 }
+                    let homeward: Point? = p.mode == .home ? h : nil
                     advice = Positioning.advise(here: at, name: name, candidates: spots, demand: demand, router: a.router, payoffs: lessons.blended(p.target), speed: p.speed,
-                                                costPerKM: p.costPerKM, minutesLeft: p.finishBy.map { $0.timeIntervalSince(now) / 60 }, idle: idle, home: p.mode == .home ? h : nil, now: now)
+                                                costPerKM: p.costPerKM, minutesLeft: left, idle: idle, home: homeward, now: now)
                     if let to = advice?.place { guide = a.router.path(at, to.point) }
                 }
-                return Plan(lessons: lessons, demand: demand, spots: spots, advice: advice, here: at.map { demand.rate(at: $0, on: now) },
-                            heat: Self.heat(layer, j, demand, spots, now), guide: guide, worth: lessons.worth(target: p.target))
+                let here: OfferRate? = at.map { demand.rate(at: $0, on: now) }
+                return Plan(lessons: lessons, demand: demand, spots: spots, advice: advice, here: here, heat: Self.heat(layer, j, demand, spots, now), guide: guide, worth: lessons.worth(target: p.target))
             }.value
             guard !Task.isCancelled else { return }
             lessons = plan.lessons; demand = plan.demand; spots = plan.spots; here = plan.here; heat = plan.heat; worth = plan.worth
@@ -527,21 +539,29 @@ enum MapLayer: String, CaseIterable, Identifiable {
         }
     }
 
+    struct Plan: Sendable {
+        var lessons: Lessons; var demand: Demand; var spots: [Place]; var advice: Advice?; var here: OfferRate?; var heat: [HeatCell]; var guide: [Point]; var worth: Double
+    }
+
     nonisolated private static func heat(_ layer: MapLayer, _ j: Journal, _ demand: Demand, _ spots: [Place], _ now: Date) -> [HeatCell] {
         switch layer {
         case .demand:
-            var rows = demand.cells(on: now).map { ($0.cell, $0.rate) }
+            var rows: [(Cell, OfferRate)] = demand.cells(on: now).map { ($0.cell, $0.rate) }
             for s in spots where !rows.contains(where: { $0.0 == Cell(s.point) }) { rows.append((Cell(s.point), demand.rate(at: s.point, on: now))) }
-            let top = max(4, rows.map(\.1.mean).max() ?? 4)
+            let top = max(4, rows.map { $0.1.mean }.max() ?? 4)
             return rows.map { HeatCell(cell: $0.0, level: $0.1.mean / top, label: String(format: "%.1f/h", $0.1.mean), evidence: $0.1.evidence) }
         case .earnings:
-            let rows = Dictionary(grouping: j.completed.filter { now.timeIntervalSince($0.date) < 84 * 86400 && $0.origin != nil }) { Cell($0.origin!) }
-                .map { cell, list in (cell, list.reduce(0) { $0 + $1.net } * 60 / max(1, list.reduce(0) { $0 + $1.engaged }), list.count) }
-            let top = max(20, rows.map(\.1).max() ?? 20)
+            let recent = j.completed.filter { now.timeIntervalSince($0.date) < 84 * 86400 && $0.origin != nil }
+            let rows: [(Cell, Double, Int)] = Dictionary(grouping: recent) { Cell($0.origin!) }.map { cell, list in
+                let minutes = list.reduce(0.0) { $0 + $1.engaged }, net = list.reduce(0.0) { $0 + $1.net }
+                return (cell, net * 60 / max(1, minutes), list.count)
+            }
+            let top = max(20, rows.map { $0.1 }.max() ?? 20)
             return rows.map { HeatCell(cell: $0.0, level: max(0, $0.1 / top), label: "\(Format.dollars($0.1))/h", evidence: $0.2 >= 5 ? .solid : .early) }
         case .offers:
-            let rows = Dictionary(grouping: j.offers.filter { now.timeIntervalSince($0.date) < 14 * 86400 && $0.origin != nil }) { Cell($0.origin!) }.map { ($0.key, $0.value.count) }
-            let top = Double(max(3, rows.map(\.1).max() ?? 3))
+            let recent = j.offers.filter { now.timeIntervalSince($0.date) < 14 * 86400 && $0.origin != nil }
+            let rows: [(Cell, Int)] = Dictionary(grouping: recent) { Cell($0.origin!) }.map { ($0.key, $0.value.count) }
+            let top = Double(max(3, rows.map { $0.1 }.max() ?? 3))
             return rows.map { HeatCell(cell: $0.0, level: Double($0.1) / top, label: "\($0.1)", evidence: .solid) }
         case .clear: return []
         }
@@ -556,6 +576,13 @@ enum MapLayer: String, CaseIterable, Identifiable {
     private func persist(now: Bool = false) {
         guard !isDemo else { return }
         store.save(Store.State(journal: journal, preferences: preferences, lifecycle: lifecycle), now: now)
+    }
+    func retrySave() { persist(now: true) }
+    private func saved(_ problem: String?) {
+        if let problem {
+            if saveProblem == nil, preferences.speak { speech.say("DashIQ could not save. Your latest changes are not stored yet.") }
+            saveProblem = problem
+        } else if saveProblem != nil { saveProblem = nil; notice = "Saving works again." }
     }
 
     private func updateActivity() {

@@ -27,9 +27,18 @@ final class Store {
 
     func load() -> State {
         var out = State()
-        if let journal = read("journal.json", Journal.self) { out.journal = journal }
-        else if let previous = read("journal.previous.json", Journal.self) { out.journal = previous; note = "Recovered from the previous save." }
-        else if let old = importLegacy() { out.journal = old; note = "Imported your DashIQ 0.3 history." }
+        switch JournalFile(folder: folder).load() {
+        case .loaded(let journal): out.journal = journal
+        case .recovered(let journal?, let kept):
+            out.journal = journal
+            note = kept.isEmpty ? "Recovered your history from the previous save." : "The latest save could not be read, so the previous one was restored. The damaged file was kept as \(kept)."
+        case .recovered(nil, let kept):
+            // Nothing readable on disk. The old DashIQ data, if present, is better than an empty ledger.
+            out.journal = importLegacy() ?? Journal()
+            note = "Your saved history could not be read. The damaged file was kept as \(kept)." + (out.journal.offers.isEmpty ? "" : " Your DashIQ 0.3 history was imported again.")
+        case .missing:
+            if let old = importLegacy() { out.journal = old; note = "Imported your DashIQ 0.3 history." }
+        }
         out.preferences = read("preferences.json", Preferences.self) ?? legacyPreferences()
         out.lifecycle = read("lifecycle.json", Lifecycle.self) ?? Lifecycle()
         // An accepted trip carried over from 0.3 has no lifecycle yet.
@@ -62,27 +71,38 @@ final class Store {
         return p
     }
 
+    /// Called on the main thread after every save attempt. Nil means the save succeeded.
+    var onSaveResult: ((String?) -> Void)?
+    private var lastPrevious = Date.distantPast
+    private var unsaved: State?
+
     func save(_ state: State, now: Bool = false) {
         pending?.cancel()
+        unsaved = state
         let work = DispatchWorkItem { [self] in write(state) }
         pending = work
         if now { queue.sync(execute: work) } else { queue.asyncAfter(deadline: .now() + 0.8, execute: work) }
     }
+    /// Writes anything still waiting, for example when the app goes to the background.
+    func flush() { if let unsaved { save(unsaved, now: true) } }
+
     private func write(_ state: State) {
+        var failure: String?
+        let keep = Date().timeIntervalSince(lastPrevious) > 600
+        do {
+            try JournalFile(folder: folder).save(state.journal, keepPrevious: keep)
+            if keep { lastPrevious = Date() }
+        } catch { failure = (error as? JournalFile.SaveError)?.reason ?? error.localizedDescription }
         let encoder = JSONEncoder()
-        func put<T: Encodable>(_ value: T, _ name: String) {
-            guard let data = try? encoder.encode(value) else { return }
-            // Readable while the phone is locked in a pocket, encrypted until the first unlock after a restart.
-            try? data.write(to: file(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        for (data, name) in [(try? encoder.encode(state.preferences), "preferences.json"), (try? encoder.encode(state.lifecycle), "lifecycle.json")] {
+            do {
+                guard let data else { throw CocoaError(.coderInvalidValue) }
+                try data.write(to: file(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            } catch { failure = failure ?? error.localizedDescription }
         }
-        let main = file("journal.json"), previous = file("journal.previous.json")
-        let age = (try? FileManager.default.attributesOfItem(atPath: previous.path)[.modificationDate] as? Date)?.timeIntervalSinceNow ?? -.infinity
-        if age < -600, read("journal.json", Journal.self) != nil {
-            try? FileManager.default.removeItem(at: previous)
-            try? FileManager.default.copyItem(at: main, to: previous)
-            try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: previous.path)
-        }
-        put(state.journal, "journal.json"); put(state.preferences, "preferences.json"); put(state.lifecycle, "lifecycle.json")
+        if failure == nil { unsaved = nil }
+        let report = failure
+        DispatchQueue.main.async { [self] in onSaveResult?(report) }
     }
 
     // MARK: Home pin. Same protected file as earlier versions, excluded from backups.

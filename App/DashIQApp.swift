@@ -29,7 +29,7 @@ struct RootView: View {
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "dashiq" else { return }
             tab = .live
-            if url.host()?.lowercased() == "offer", let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "text" })?.value, text.utf8.count <= 16_000 { incoming = Incoming(text: text) }
+            if url.host?.lowercased() == "offer", let text = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "text" })?.value, text.utf8.count <= 16_000 { incoming = Incoming(text: text) }
         }
         .sheet(item: $incoming) { ManualOffer(incoming: $0.text).presentationBackground(Ink.base) }
         .alert("The driver app did not open", isPresented: $model.showShortcutHelp) { Button("OK") {} } message: { Text("Create a shortcut named Back to Dasher with one Open App action. Setup has the steps.") }
