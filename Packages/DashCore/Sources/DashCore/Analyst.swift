@@ -67,7 +67,8 @@ public struct Summary: Equatable, Sendable {
     public var acceptance: Double? { seen >= 5 ? Double(accepted) / Double(seen) : nil }
 
     public init(_ journal: Journal, period: DateInterval, now: Date) {
-        let done = journal.offers.filter { $0.isDone && period.start <= $0.earnedAt && $0.earnedAt < period.end }
+        let offers = journal.offers.uniquedByID()
+        let done = offers.filter { $0.isDone && period.start <= $0.earnedAt && $0.earnedAt < period.end }
         gross = done.reduce(0) { $0 + $1.pay }
         variable = done.reduce(0) { $0 + $1.cost }
         fixed = journal.fixedCosts(period)
@@ -75,7 +76,7 @@ public struct Summary: Equatable, Sendable {
         idle = journal.idle(period)
         engaged = done.reduce(0) { $0 + $1.engaged }
         trips = done.count; drops = done.reduce(0) { $0 + $1.drops }; km = done.reduce(0) { $0 + $1.km }
-        let all = journal.offers.filter { period.start <= $0.date && $0.date < period.end }
+        let all = offers.filter { period.start <= $0.date && $0.date < period.end }
         seen = all.count
         accepted = all.filter { [.accepted, .completed, .cancelled].contains($0.status) }.count
     }
@@ -182,5 +183,14 @@ public enum Export {
              o.finished.map(iso.string) ?? ""].joined(separator: ",")
         }
         return ([head] + rows).joined(separator: "\n") + "\n"
+    }
+}
+
+extension Array where Element == Offer {
+    /// Later records win when the same offer ID was stored twice.
+    func uniquedByID() -> [Offer] {
+        var last: [UUID: Int] = [:]
+        for (i, offer) in enumerated() { last[offer.id] = i }
+        return enumerated().compactMap { last[$0.element.id] == $0.offset ? $0.element : nil }
     }
 }
