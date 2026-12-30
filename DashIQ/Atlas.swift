@@ -243,3 +243,29 @@ enum DropArea {
         return matches.count == 1 ? matches.first : nil
     }
 }
+
+
+// The unknown drop can be anywhere within the advertised trip distance.
+// This is a scenario envelope, not a measured cycling route or guaranteed bound.
+struct ReturnRange {
+    let lowMinutes:Int
+    let highMinutes:Int
+    let lowHourly:Double
+    let highHourly:Double
+
+    init(home:Point,start:Point,trip:Offer,speed:Double,extra:Double,cost:Double) {
+        let multiplier = 1 + max(0,extra)
+        let direct = start.km(to:home)
+        let reach = max(0,trip.km)*multiplier
+        let near = max(0,direct-reach)*multiplier
+        let far = (direct+reach)*multiplier
+        let pace = 60/max(1,speed)
+        lowMinutes = Int(ceil(near*pace))
+        highMinutes = Int(ceil(far*pace))
+        func rate(_ distance:Double) -> Double {
+            (trip.net-distance*max(0,cost))*60/max(1,trip.minutes+distance*pace)
+        }
+        lowHourly = min(rate(near),rate(far))
+        highHourly = max(rate(near),rate(far))
+    }
+}
