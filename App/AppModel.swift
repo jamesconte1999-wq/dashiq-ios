@@ -40,7 +40,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
     static let shared = AppModel()
 
     private(set) var journal: Journal
-    var preferences: Preferences { didSet { if preferences != oldValue { persist(); configureServices(); replan() } } }
+    var preferences: Preferences { didSet { if preferences != oldValue { persist(); configureServices(); if !preferences.weather { weather.clear() }; replan() } } }
     private(set) var lifecycle: Lifecycle
     private(set) var home: Point?
     private(set) var cards: [LiveCard] = []
@@ -140,7 +140,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
     func context() -> DecisionContext {
         var c = DecisionContext(now: Date(), me: me ?? preferences.base, home: home, preferences: preferences, lessons: lessons, demand: demand, spots: spots, router: analyst.router)
         c.earnedToday = todaySummary.gross
-        c.slowdown = weather.sky?.slowdown ?? 1
+        c.slowdown = SkyUse.usable(weather.sky, enabled: preferences.weather, now: Date())?.slowdown ?? 1
         c.passMinutes = activePass?.remaining
         return c
     }
@@ -442,7 +442,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
             capture.setInFront(true)
             if !isDemo, !capture.isLive, journal.closeForgottenShift(Date()) { notice = "Your last shift was still running, so it was ended at your last activity."; changed() }
             configureServices()
-            Task { if preferences.weather, !isDemo { await weather.refresh(me ?? preferences.base ?? .chatswood) } }
+            Task { if preferences.weather, !isDemo, let here = me ?? preferences.base { await weather.refresh(here) } }
             replan()
         case .background:
             capture.setInFront(false)
@@ -471,7 +471,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
         if let undo, undo.until < now { self.undo = nil }
         cards.removeAll { c in c.gone.map { now.timeIntervalSince($0) > 600 } ?? false }
         if onShift, now.timeIntervalSince(planned.at) > 60 { replan() }
-        if onShift, preferences.weather, !isDemo { Task { await weather.refresh(me ?? preferences.base ?? .chatswood) } }
+        if onShift, preferences.weather, !isDemo, let here = me ?? preferences.base { Task { await weather.refresh(here) } }
         if onShift { updateActivity() }
     }
     /// Extends the current wait in small steps, so a crash or a killed app loses seconds rather than the shift.

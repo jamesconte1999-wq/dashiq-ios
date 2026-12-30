@@ -33,23 +33,39 @@ import UserNotifications
     private(set) var sky: Sky?
     private(set) var failed = false
     private var loading = false
+    private var reuseUntil: Date?
     func refresh(_ p: Point, force: Bool = false) async {
         if loading { return }
-        if !force, let sky, Date().timeIntervalSince(sky.fetched) < 900, sky.point.km(to: p) < 3 { return }
+        let now = Date()
+        if !SkyUse.shouldFetch(cached: sky, at: p, now: now, force: force, reuseUntil: reuseUntil) { return }
         loading = true
         defer { loading = false }
-        func fetch(_ url: URL) async throws -> Data {
+        func fetch(_ url: URL) async throws -> (Data, HTTPURLResponse) {
             var r = URLRequest(url: url, timeoutInterval: 12)
             r.setValue("DashIQ/1.0 (personal e-bike companion; github.com/jamesconte1999-wq/dashiq-ios)", forHTTPHeaderField: "User-Agent")
             let (data, response) = try await URLSession.shared.data(for: r)
-            guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? false else { throw URLError(.badServerResponse) }
-            return data
+            guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            if http.statusCode == 304 { return (data, http) }
+            guard (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
+            return (data, http)
         }
-        if let data = try? await fetch(SkyDecoder.openMeteoURL(p)), let s = try? SkyDecoder.openMeteo(data, at: p, now: Date()) { sky = s; failed = false; return }
-        if let data = try? await fetch(SkyDecoder.metURL(p)), let s = try? SkyDecoder.metNorway(data, at: p, now: Date()) { sky = s; failed = false; return }
+        func keep(_ s: Sky, _ http: HTTPURLResponse) {
+            sky = s; failed = false
+            reuseUntil = SkyUse.reuseUntil(fetched: s.fetched, expiresHeader: http.value(forHTTPHeaderField: "Expires"))
+        }
+        if let (data, http) = try? await fetch(SkyDecoder.openMeteoURL(p)) {
+            if http.statusCode == 304, sky != nil { failed = false; reuseUntil = SkyUse.reuseUntil(fetched: now, expiresHeader: http.value(forHTTPHeaderField: "Expires")); return }
+            if let s = try? SkyDecoder.openMeteo(data, at: p, now: now) { keep(s, http); return }
+        }
+        if let (data, http) = try? await fetch(SkyDecoder.metURL(p)) {
+            if http.statusCode == 304, sky != nil { failed = false; reuseUntil = SkyUse.reuseUntil(fetched: now, expiresHeader: http.value(forHTTPHeaderField: "Expires")); return }
+            if let s = try? SkyDecoder.metNorway(data, at: p, now: now) { keep(s, http); return }
+        }
         failed = true
+        if SkyUse.usable(sky, enabled: true, now: Date()) == nil { sky = nil; reuseUntil = nil }
     }
-    func show(_ s: Sky) { sky = s }
+    func show(_ s: Sky) { sky = s; failed = false; reuseUntil = SkyUse.reuseUntil(fetched: s.fetched, expiresHeader: nil) }
+    func clear() { sky = nil; failed = false; reuseUntil = nil }
 }
 
 /// Finds restaurants missing from the bundled map. Sends only the restaurant's name and a search region to Apple.
