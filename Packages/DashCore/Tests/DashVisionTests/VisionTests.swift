@@ -61,6 +61,13 @@ import Vision
             #expect(miss < 250)
         }
     }
+    @Test func recordsVisionEngineHealth() async {
+        let f = Fixture.all[0]
+        let img = image(f)
+        probeVisionEngine(fixture: f, image: img, cue: SceneCue(PixelGrid(img)!))
+        await probeModern(image: img, cue: SceneCue(PixelGrid(img)!), expect: f.expect)
+    }
+
     @Test func carefulCropAgrees() throws {
         let f = Fixture.all[0]
         let img = image(f)
@@ -81,37 +88,70 @@ import Vision
         guard f.file == Fixture.all[0].file else { return }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         print("Vision probe os=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion) image=\(img.width)x\(img.height) fixture=\(f.file)")
-        probe(label: "accurate-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: nil, cue: cue, expect: f.expect)
-        probe(label: "accurate-url", handler: VNImageRequestHandler(url: fixtureURL(f), options: [:]), level: .accurate, revision: nil, cue: cue, expect: f.expect)
-        probe(label: "accurate-rev3", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: VNRecognizeTextRequestRevision3, cue: cue, expect: f.expect)
-        probe(label: "fast-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .fast, revision: nil, cue: cue, expect: f.expect)
+        probe(label: "accurate-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: nil, cpuOnly: false, cue: cue, expect: f.expect)
+        probe(label: "accurate-url", handler: VNImageRequestHandler(url: fixtureURL(f), options: [:]), level: .accurate, revision: nil, cpuOnly: false, cue: cue, expect: f.expect)
+        probe(label: "accurate-rev3", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: VNRecognizeTextRequestRevision3, cpuOnly: false, cue: cue, expect: f.expect)
+        probe(label: "accurate-cpu", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: nil, cpuOnly: true, cue: cue, expect: f.expect)
+        probe(label: "fast-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .fast, revision: nil, cpuOnly: false, cue: cue, expect: f.expect)
     }
 
-    func probe(label: String, handler: VNImageRequestHandler, level: VNRequestTextRecognitionLevel, revision: Int?, cue: SceneCue, expect: Fixture.Expect) {
+    func probe(label: String, handler: VNImageRequestHandler, level: VNRequestTextRecognitionLevel, revision: Int?, cpuOnly: Bool, cue: SceneCue, expect: Fixture.Expect) {
         let captured = ProbeFailure()
         let request = VNRecognizeTextRequest { _, error in captured.error = error }
         request.recognitionLevel = level
         request.usesLanguageCorrection = false
         request.recognitionLanguages = ["en-US"]
         request.minimumTextHeight = 0
+        request.usesCPUOnly = cpuOnly
         if let revision { request.revision = revision }
         let start = Date()
         var thrown: Error?
         do { try handler.perform([request]) } catch { thrown = error }
         let ms = Int(Date().timeIntervalSince(start) * 1000)
-        let reported = ((captured.error ?? thrown) as NSError?)
-        if let reported {
-            print("Vision probe \(label) failed domain=\(reported.domain) code=\(reported.code) description=\(reported.localizedDescription) level=\(level == .fast ? "fast" : "accurate") ms=\(ms)")
+        reportProbe(label: label, results: request.results, thrown: captured.error ?? thrown, cue: cue, expect: expect, level: level == .fast ? "fast" : "accurate", ms: ms)
+    }
+
+    func probeModern(image img: CGImage, cue: SceneCue, expect: Fixture.Expect) async {
+        var request = RecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = false
+        request.recognitionLanguages = [Locale.Language(identifier: "en-US")]
+        let start = Date()
+        do {
+            let observations = try await request.perform(on: img)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            let boxes = observations.compactMap { item -> TextBox? in
+                guard let top = item.topCandidates(1).first else { return nil }
+                let b = item.boundingBox.cgRect
+                return TextBox(top.string, Double(top.confidence), box: Box(b.minX, 1 - b.maxY, b.width, b.height))
+            }
+            reportBoxes(label: "accurate-modern", boxes: boxes, cue: cue, expect: expect, level: "accurate", ms: ms)
+        } catch {
+            let ns = error as NSError
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            print("Vision probe accurate-modern failed domain=\(ns.domain) code=\(ns.code) description=\(ns.localizedDescription) level=accurate ms=\(ms)")
+        }
+    }
+
+    func reportProbe(label: String, results: [VNRecognizedTextObservation]?, thrown: Error?, cue: SceneCue, expect: Fixture.Expect, level: String, ms: Int) {
+        if let thrown {
+            let ns = thrown as NSError
+            print("Vision probe \(label) failed domain=\(ns.domain) code=\(ns.code) description=\(ns.localizedDescription) level=\(level) ms=\(ms)")
             return
         }
-        let boxes = (request.results ?? []).compactMap { item -> TextBox? in
+        let boxes = (results ?? []).compactMap { item -> TextBox? in
             guard let top = item.topCandidates(1).first else { return nil }
             let b = item.boundingBox
             return TextBox(top.string, Double(top.confidence), box: Box(b.minX, 1 - b.maxY, b.width, b.height))
         }
+        reportBoxes(label: label, boxes: boxes, cue: cue, expect: expect, level: level, ms: ms)
+    }
+
+    func reportBoxes(label: String, boxes: [TextBox], cue: SceneCue, expect: Fixture.Expect, level: String, ms: Int) {
         let reading = OfferReader.read(boxes, cue: cue)
         let fieldsMatch = reading?.platform.value.rawValue == expect.platform && reading?.pay?.value == expect.pay && reading?.km?.value == expect.km && reading?.minutes?.value == expect.minutes
-        print("Vision probe \(label) ok boxes=\(boxes.count) fieldsMatch=\(fieldsMatch) level=\(level == .fast ? "fast" : "accurate") ms=\(ms)")
+        let maxConfidence = boxes.map(\.confidence).max() ?? 0
+        print("Vision probe \(label) ok boxes=\(boxes.count) fieldsMatch=\(fieldsMatch) maxConfidence=\(String(format: "%.2f", maxConfidence)) level=\(level) ms=\(ms)")
     }
 }
 
