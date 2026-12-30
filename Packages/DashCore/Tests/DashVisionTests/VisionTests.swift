@@ -16,6 +16,7 @@ struct Fixture: Decodable, Sendable, CustomTestStringConvertible {
 
 #if canImport(Vision)
 import CoreGraphics
+import CoreVideo
 import ImageIO
 import Vision
 
@@ -65,7 +66,8 @@ import Vision
         let f = Fixture.all[0]
         let img = image(f)
         probeVisionEngine(fixture: f, image: img, cue: SceneCue(PixelGrid(img)!))
-        await probeModern(image: img, cue: SceneCue(PixelGrid(img)!), expect: f.expect)
+        await probeModern(image: img, cue: SceneCue(PixelGrid(img)!), expect: f.expect, fast: false)
+        await probeModern(image: img, cue: SceneCue(PixelGrid(img)!), expect: f.expect, fast: true)
     }
 
     @Test func carefulCropAgrees() throws {
@@ -93,6 +95,43 @@ import Vision
         probe(label: "accurate-rev3", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: VNRecognizeTextRequestRevision3, cpuOnly: false, cue: cue, expect: f.expect)
         probe(label: "accurate-cpu", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: nil, cpuOnly: true, cue: cue, expect: f.expect)
         probe(label: "fast-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .fast, revision: nil, cpuOnly: false, cue: cue, expect: f.expect)
+        let revisions = VNRecognizeTextRequest.supportedRevisions
+        print("Vision probe supported-revisions \(revisions.sorted())")
+        for revision in revisions.sorted() where revision != VNRecognizeTextRequestRevision3 {
+            probe(label: "accurate-rev\(revision)", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: revision, cpuOnly: false, cue: cue, expect: f.expect)
+        }
+        if let pixels = pixelBuffer(from: img) {
+            probePixels(label: "accurate-buffer", pixels: pixels, level: .accurate, cue: cue, expect: f.expect)
+            probePixels(label: "fast-buffer", pixels: pixels, level: .fast, cue: cue, expect: f.expect)
+        } else {
+            print("Vision probe buffer failed to create a capture buffer")
+        }
+    }
+
+    func probePixels(label: String, pixels: CVPixelBuffer, level: VNRequestTextRecognitionLevel, cue: SceneCue, expect: Fixture.Expect) {
+        let start = Date()
+        do {
+            let boxes = try level == .fast ? ScreenText.readFast(pixels) : ScreenText.read(pixels)
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            reportBoxes(label: label, boxes: boxes, cue: cue, expect: expect, level: level == .fast ? "fast" : "accurate", ms: ms)
+        } catch {
+            let ns = error as NSError
+            let ms = Int(Date().timeIntervalSince(start) * 1000)
+            print("Vision probe \(label) failed domain=\(ns.domain) code=\(ns.code) description=\(ns.localizedDescription) level=\(level == .fast ? "fast" : "accurate") ms=\(ms)")
+        }
+    }
+
+    func pixelBuffer(from image: CGImage) -> CVPixelBuffer? {
+        var pixels: CVPixelBuffer?
+        let attrs = [kCVPixelBufferCGImageCompatibilityKey: true, kCVPixelBufferCGBitmapContextCompatibilityKey: true] as CFDictionary
+        guard CVPixelBufferCreate(kCFAllocatorDefault, image.width, image.height, kCVPixelFormatType_32BGRA, attrs, &pixels) == kCVReturnSuccess, let pixels else { return nil }
+        CVPixelBufferLockBaseAddress(pixels, [])
+        defer { CVPixelBufferUnlockBaseAddress(pixels, []) }
+        guard let context = CGContext(data: CVPixelBufferGetBaseAddress(pixels), width: image.width, height: image.height, bitsPerComponent: 8,
+                                      bytesPerRow: CVPixelBufferGetBytesPerRow(pixels), space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return nil }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return pixels
     }
 
     func probe(label: String, handler: VNImageRequestHandler, level: VNRequestTextRecognitionLevel, revision: Int?, cpuOnly: Bool, cue: SceneCue, expect: Fixture.Expect) {
@@ -111,12 +150,14 @@ import Vision
         reportProbe(label: label, results: request.results, thrown: captured.error ?? thrown, cue: cue, expect: expect, level: level == .fast ? "fast" : "accurate", ms: ms)
     }
 
-    func probeModern(image img: CGImage, cue: SceneCue, expect: Fixture.Expect) async {
+    func probeModern(image img: CGImage, cue: SceneCue, expect: Fixture.Expect, fast: Bool) async {
         var request = RecognizeTextRequest()
-        request.recognitionLevel = .accurate
+        request.recognitionLevel = fast ? .fast : .accurate
         request.usesLanguageCorrection = false
         request.recognitionLanguages = [Locale.Language(identifier: "en-US")]
         let start = Date()
+        let label = fast ? "fast-modern" : "accurate-modern"
+        let level = fast ? "fast" : "accurate"
         do {
             let observations = try await request.perform(on: img)
             let ms = Int(Date().timeIntervalSince(start) * 1000)
@@ -125,11 +166,11 @@ import Vision
                 let b = item.boundingBox.cgRect
                 return TextBox(top.string, Double(top.confidence), box: Box(b.minX, 1 - b.maxY, b.width, b.height))
             }
-            reportBoxes(label: "accurate-modern", boxes: boxes, cue: cue, expect: expect, level: "accurate", ms: ms)
+            reportBoxes(label: label, boxes: boxes, cue: cue, expect: expect, level: level, ms: ms)
         } catch {
             let ns = error as NSError
             let ms = Int(Date().timeIntervalSince(start) * 1000)
-            print("Vision probe accurate-modern failed domain=\(ns.domain) code=\(ns.code) description=\(ns.localizedDescription) level=accurate ms=\(ms)")
+            print("Vision probe \(label) failed domain=\(ns.domain) code=\(ns.code) description=\(ns.localizedDescription) level=\(level) ms=\(ms)")
         }
     }
 

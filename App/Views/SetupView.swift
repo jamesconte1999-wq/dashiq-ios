@@ -18,6 +18,7 @@ struct SetupView: View {
                 Section {
                     NavigationLink { AutomationGuide() } label: { Label("Automatic app switching", systemImage: "arrow.left.arrow.right.square.fill") }
                     NavigationLink { CaptureHealth() } label: { Label("Screen reading", systemImage: "viewfinder") }
+                    NavigationLink { OCRSelfTestView() } label: { Label("OCR self-test", systemImage: "text.viewfinder") }
                 }
                 Section("Your standards") {
                     Stepper("Target: \(Format.dollars(model.preferences.target)) a trip hour", value: $model.preferences.target, in: 15...90)
@@ -140,6 +141,31 @@ struct CaptureHealth: View {
         }.scrollContentBackground(.hidden).background(Ink.base).navigationTitle("Screen reading").tint(Ink.lime)
     }
     private var status: String { switch model.capture.status { case .off: "Off"; case .asking: "Waiting for approval"; case .live: "Reading"; case .cooling: "Paused while the phone cools"; case .stopped(let why): why } }
+}
+
+struct OCRSelfTestView: View {
+    @State private var lines: [OCRSelfTest.Line] = []
+    @State private var running = false
+    var body: some View {
+        Form {
+            Section {
+                Button(running ? "Running" : "Run OCR self-test") { start() }.disabled(running)
+                ForEach(lines) { line in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(line.title).font(.headline)
+                        Text(line.detail).font(.footnote).foregroundStyle(Ink.soft)
+                    }
+                }
+            } footer: { Text("Uses the five synthetic offer cards already in this build. Accurate recognition runs first. Fast recognition is reported separately. Nothing from this test is uploaded.") }
+        }.scrollContentBackground(.hidden).background(Ink.base).navigationTitle("OCR self-test").tint(Ink.lime)
+    }
+    private func start() {
+        running = true
+        Task.detached {
+            let result = OCRSelfTest.run()
+            await MainActor.run { lines = result; running = false }
+        }
+    }
 }
 
 struct AutomationGuide: View {

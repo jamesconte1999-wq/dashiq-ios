@@ -5,6 +5,8 @@
 Rebuilt from the ground up. Existing history, passes, settings and home pin are imported.
 
 **Reading offers**
+- Setup can run an on-device OCR self-test on the five synthetic cards, including the live capture buffer path.
+- If accurate Vision throws, live capture may use fast recognition, but only across separate frames and without lowering the tracker thresholds.
 - Reads the four reported DoorDash layouts, including `1 hr 14 min`, `4 stops`, wrapped restaurant names and Shop & Deliver counts.
 - Works on a still screenshot. Earlier builds needed two frames, and a still screen only sends one.
 - Map labels can no longer corrupt a reading. A misread letter no longer resets it.

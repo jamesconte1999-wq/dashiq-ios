@@ -11,20 +11,28 @@ public enum ScreenText {
     /// Reads all text with its position. `region` is in top-left screen fractions; restricting it raises accuracy
     /// because Vision scales the region, not the whole screen, to its working size.
     public static func read(_ handler: VNImageRequestHandler, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(handler, region: region, careful: careful, imageWidth: nil, imageHeight: nil)
+        try read(handler, region: region, careful: careful, level: .accurate, imageWidth: nil, imageHeight: nil)
     }
     public static func read(_ image: CGImage, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful, imageWidth: image.width, imageHeight: image.height)
+        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful, level: .accurate, imageWidth: image.width, imageHeight: image.height)
     }
     public static func read(_ pixels: CVPixelBuffer, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful,
+        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful, level: .accurate,
+                 imageWidth: CVPixelBufferGetWidth(pixels), imageHeight: CVPixelBufferGetHeight(pixels))
+    }
+    /// Fast recognition is only for the live fallback, after accurate recognition has thrown.
+    public static func readFast(_ image: CGImage, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
+        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful, level: .fast, imageWidth: image.width, imageHeight: image.height)
+    }
+    public static func readFast(_ pixels: CVPixelBuffer, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
+        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful, level: .fast,
                  imageWidth: CVPixelBufferGetWidth(pixels), imageHeight: CVPixelBufferGetHeight(pixels))
     }
 
-    static func read(_ handler: VNImageRequestHandler, region: Box, careful: Bool, imageWidth: Int?, imageHeight: Int?) throws -> [TextBox] {
+    static func read(_ handler: VNImageRequestHandler, region: Box, careful: Bool, level: VNRequestTextRecognitionLevel, imageWidth: Int?, imageHeight: Int?) throws -> [TextBox] {
         let captured = RequestFailure()
         let request = VNRecognizeTextRequest { _, error in captured.error = error }
-        request.recognitionLevel = .accurate
+        request.recognitionLevel = level
         request.usesLanguageCorrection = careful
         request.recognitionLanguages = ["en-US"]
         request.minimumTextHeight = 0

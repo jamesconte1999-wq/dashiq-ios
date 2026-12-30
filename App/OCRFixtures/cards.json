@@ -1,0 +1,175 @@
+[
+ {
+  "file": "doordash-single",
+  "me": [
+   -33.7969,
+   151.1832
+  ],
+  "pickups": [
+   [
+    -33.8149,
+    151.169
+   ]
+  ],
+  "drops": [
+   [
+    -33.806,
+    151.156
+   ]
+  ],
+  "timer": 35,
+  "expect": {
+   "platform": "DoorDash",
+   "pay": 10.25,
+   "km": 4.2,
+   "minutes": 18,
+   "pickups": 1,
+   "drops": 1,
+   "merchants": [
+    "Lane Cove Chinese Kitchen"
+   ]
+  }
+ },
+ {
+  "file": "doordash-far",
+  "me": [
+   -33.7969,
+   151.1832
+  ],
+  "pickups": [
+   [
+    -33.8226,
+    151.1968
+   ]
+  ],
+  "drops": [
+   [
+    -33.8385,
+    151.214
+   ]
+  ],
+  "timer": 41,
+  "expect": {
+   "platform": "DoorDash",
+   "pay": 11,
+   "km": 8.8,
+   "minutes": 20,
+   "pickups": 1,
+   "drops": 1,
+   "merchants": [
+    "I Love Pizza"
+   ]
+  }
+ },
+ {
+  "file": "doordash-shop",
+  "me": [
+   -33.808,
+   151.172
+  ],
+  "pickups": [
+   [
+    -33.81514,
+    151.16913
+   ]
+  ],
+  "drops": [
+   [
+    -33.823,
+    151.162
+   ],
+   [
+    -33.819,
+    151.178
+   ],
+   [
+    -33.808,
+    151.16
+   ]
+  ],
+  "timer": 28,
+  "expect": {
+   "platform": "DoorDash",
+   "pay": 26.85,
+   "km": 7,
+   "minutes": 74,
+   "pickups": 1,
+   "drops": 3,
+   "merchants": [
+    "Woolworths"
+   ],
+   "items": 15,
+   "units": 21
+  }
+ },
+ {
+  "file": "doordash-stack",
+  "me": [
+   -33.806,
+   151.18
+  ],
+  "pickups": [
+   [
+    -33.8142,
+    151.17
+   ],
+   [
+    -33.8147,
+    151.1712
+   ]
+  ],
+  "drops": [
+   [
+    -33.827,
+    151.178
+   ],
+   [
+    -33.821,
+    151.164
+   ]
+  ],
+  "timer": 17,
+  "expect": {
+   "platform": "DoorDash",
+   "pay": 23.5,
+   "km": 7.6,
+   "minutes": 33,
+   "pickups": 2,
+   "drops": 2,
+   "merchants": [
+    "Seven Spices Modern Indian Restaurant",
+    "I Love Pizza"
+   ]
+  }
+ },
+ {
+  "file": "uber-batch",
+  "me": [
+   -33.8,
+   151.19
+  ],
+  "pickups": [
+   [
+    -33.8285,
+    151.2275
+   ]
+  ],
+  "drops": [
+   [
+    -33.809,
+    151.21
+   ]
+  ],
+  "timer": null,
+  "expect": {
+   "platform": "Uber Eats",
+   "pay": 21.66,
+   "km": 7.4,
+   "minutes": 35,
+   "pickups": 1,
+   "merchants": [
+    "Rooster & Grill"
+   ]
+  }
+ }
+]
