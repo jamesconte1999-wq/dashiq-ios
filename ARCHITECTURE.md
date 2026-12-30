@@ -20,13 +20,13 @@
 ## Reading the screen
 
 1. **Cue.** Each frame is shrunk to 196 px wide. `SceneCue` looks for a wide orange-red or green button. This costs almost nothing.
-2. **Schedule.** `SamplingPolicy` decides whether to run OCR. A new button is read within 0.3 s. An unchanged screen is not read. Heat and Low Power Mode slow it down; critical heat pauses it.
+2. **Schedule.** `SamplingPolicy` decides whether to run OCR. A still driver-app screen is observed about once a second. Movement, a new button, a waiting notification or an undecided offer ramp that up. Heat and Low Power Mode stretch every gap; critical heat pauses OCR. Frames that arrive while a read is in flight are dropped.
 3. **Locate the card.** `OfferReader` finds the action button, then the largest amount above it. Text above that is the map and is excluded from the offer, so street names cannot become restaurants.
 4. **Interpret.** Regular expressions run only on the card's rows. Stops, orders, pickups and drops are separate fields. `StopCounts` derives drops from stops minus pickups and says whether that is certain.
 5. **Vote.** `OfferTracker` weighs every field over frames. One crisp frame with a visible button is enough. A changed restaurant spelling never resets the count. The same card seen again within two minutes is the same offer.
-6. **Second look.** iOS sends no new frames for a still screen, so an undecided frame is re-read once at higher zoom.
+6. **Second look.** iOS sends no new frames for a still screen, so an undecided frame is re-read once at higher zoom. The first-pass map grid is kept for that same frame so a late confirmation still has pins. OCR failure is reported separately from "no offer", with only an error domain and code.
 
-Frames are ignored while DashIQ is in front, because its own cards look like offers.
+Frames are ignored while DashIQ is in front, because its own cards look like offers. The capture stream keeps running in the background so an offer on Dasher is still read. Coming back to DashIQ pauses OCR and keeps the current offer.
 
 Platform detection adds up clues (wording, button colour, "stops", Red Card, notification source). Below a clear margin it stays unknown.
 

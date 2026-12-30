@@ -77,6 +77,8 @@ enum MapLayer: String, CaseIterable, Identifiable {
     private var planning: Task<Void, Never>?
     private var clock: Task<Void, Never>?
     private var lastOfferActivity = Date.distantPast
+    /// Short assertion so an in-flight read and save can finish if iOS is about to suspend. Never held for the whole shift.
+    private var backgroundHold = UIBackgroundTaskIdentifier.invalid
 
     init(store: Store = Store()) {
         self.store = store
@@ -458,18 +460,35 @@ enum MapLayer: String, CaseIterable, Identifiable {
     func phase(_ phase: ScenePhase) {
         switch phase {
         case .active:
+            endBackgroundHold()
+            // Pause OCR of DashIQ's own cards. Capture, OfferTracker and the current offer stay as they are.
             capture.setInFront(true)
             if !isDemo, !capture.isLive, journal.closeForgottenShift(Date()) { notice = "Your last shift was still running, so it was ended at your last activity."; changed() }
             configureServices()
             Task { if preferences.weather, !isDemo { await weather.refresh(me ?? preferences.base ?? .chatswood) } }
             replan()
         case .background:
+            // Rider switched to Dasher: keep the stream running and keep reading offers.
             capture.setInFront(false)
+            beginBackgroundHold()
             persist(now: true)
             store.flush()
+            capture.finishInFlight { [weak self] in self?.endBackgroundHold() }
         default: break
         }
         updateActivity()
+    }
+
+    private func beginBackgroundHold() {
+        guard backgroundHold == .invalid else { return }
+        backgroundHold = UIApplication.shared.beginBackgroundTask(withName: "dashiq.capture.flush") { [weak self] in
+            self?.endBackgroundHold()
+        }
+    }
+    private func endBackgroundHold() {
+        guard backgroundHold != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundHold)
+        backgroundHold = .invalid
     }
 
     private func configureServices() {

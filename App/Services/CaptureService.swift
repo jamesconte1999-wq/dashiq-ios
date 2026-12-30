@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreVideo
 import DashCore
 import DashVision
 import Foundation
@@ -47,8 +48,14 @@ enum ScreenEvent {
         status = reason.map(Status.stopped) ?? .off
     }
     /// DashIQ's own cards contain prices and buttons, so frames are ignored while it is in front.
+    /// The ScreenCaptureKit stream stays up: leaving DashIQ for Dasher must keep reading offers.
     func setInFront(_ inFront: Bool) { session?.setInFront(inFront) }
     func expect(_ platform: Platform) { session?.expect(platform) }
+    /// Lets an in-flight read finish before iOS suspends the process. Does not stop the stream.
+    func finishInFlight(_ done: @escaping () -> Void) {
+        guard let session else { done(); return }
+        session.finishInFlight(done)
+    }
 
     fileprivate func receive(_ update: CaptureUpdate) {
         switch update {
@@ -67,17 +74,27 @@ enum CaptureUpdate {
     case event(ScreenEvent)
 }
 
-/// Runs on its own serial queue. Frames are analysed in memory and never stored or sent anywhere.
+/// Stream callbacks land on `intake` and return quickly. OCR runs on `queue`. Frames are analysed in memory and never stored or sent anywhere.
 private final class CaptureSession: NSObject, @unchecked Sendable {
     private let send: (CaptureUpdate) -> Void
     private let queue = DispatchQueue(label: "dashiq.reader", qos: .userInitiated)
+    private let intake = DispatchQueue(label: "dashiq.intake", qos: .userInitiated)
     private var tracker = OfferTracker()
     private var policy = SamplingPolicy()
     private var inFront = true
     private var expecting: (Platform, Date)?
+    /// At most one uncompressed buffer, held only for the second look at an undecided card.
     private var held: CVPixelBuffer?
+    /// Downsampled first-pass grid for that same held frame. Not a second full-resolution copy.
+    private var heldScene: HeldMapScene?
     private var secondLook: DispatchWorkItem?
     private var cooling = false
+    /// True while one frame is being recognised. Later frames are dropped, not queued.
+    private var busy = false
+    private var undecided = false
+    private var tracking = false
+    private var lastHint: Platform?
+    private var lastCue: SceneCue?
     #if !targetEnvironment(simulator)
     private var stream: SCStream?
     #endif
@@ -85,39 +102,78 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
     init(send: @escaping (CaptureUpdate) -> Void) { self.send = send; super.init() }
 
     func setInFront(_ value: Bool) {
+        intake.async { [self] in inFront = value }
+        // Keep OfferTracker and any held Dasher frame so a second look can finish and the offer is still there on return.
+    }
+    func expect(_ platform: Platform) { intake.async { [self] in expecting = (platform, Date()) } }
+    func finishInFlight(_ done: @escaping () -> Void) {
         queue.async { [self] in
-            inFront = value
-            if value { held = nil; emit(tracker.close(at: Date()), nil) }
+            // Finish a pending second look now rather than leaving a held frame across suspension.
+            if let pixels = held {
+                secondLook?.cancel()
+                let scene = heldScene
+                held = nil
+                heldScene = nil
+                autoreleasepool { _ = recognise(pixels, grid: scene?.grid, cue: lastCue, hint: lastHint, careful: true, started: ProcessInfo.processInfo.systemUptime) }
+                intake.async { [self] in busy = false }
+            }
+            DispatchQueue.main.async(execute: done)
         }
     }
-    func expect(_ platform: Platform) { queue.async { [self] in expecting = (platform, Date()) } }
 
     private func emit(_ events: [OfferTracker.Event], _ scene: (MapMarks, Double, [TextBox])?) {
         for e in events { send(.event(.offer(e, scene?.0, scene?.1 ?? 2.17, scene?.2 ?? []))) }
     }
 
-    private func handle(_ pixels: CVPixelBuffer, careful: Bool = false) {
-        let process = ProcessInfo.processInfo, start = process.systemUptime
+    /// Cheap look at a live frame. Button and fingerprint stay here; Vision runs only when `SamplingPolicy` says so.
+    private func consider(_ pixels: CVPixelBuffer) {
+        let process = ProcessInfo.processInfo
         policy.lowPower = process.isLowPowerModeEnabled
-        policy.heat = [.nominal: .normal, .fair: .warm, .serious: .hot, .critical: .critical][process.thermalState] ?? .normal
+        policy.heat = SamplingPolicy.Heat(thermalRawValue: process.thermalState.rawValue)
         if cooling != (policy.heat == .critical) { cooling.toggle(); send(.cooling(cooling)) }
+        guard policy.heat != .critical else { return }
+        guard !busy else { policy.noteDropped(); return }
         guard let grid = PixelGrid(pixels) else { return }
         let cue = SceneCue(grid), now = Date()
         let hint = expecting.flatMap { now.timeIntervalSince($0.1) < 90 ? $0.0 : nil }
-        guard careful || policy.shouldRead(at: start, fingerprint: grid.fingerprint, button: cue.button != nil, undecided: tracker.isUndecided,
-                                           tracking: tracker.isTracking, expecting: hint != nil) else { return }
+        guard policy.shouldRead(at: process.systemUptime, fingerprint: grid.fingerprint, button: cue.button != nil, undecided: undecided,
+                                tracking: tracking, expecting: hint != nil) else { return }
+        // Copy only the frame that will be read. The sample buffer is not valid after this callback returns.
+        guard let frame = Self.copy(pixels) else { policy.noteDropped(); return }
+        busy = true
+        let started = process.systemUptime
+        queue.async { [self] in
+            lastHint = hint
+            lastCue = cue
+            var pendingSecondLook = false
+            autoreleasepool { pendingSecondLook = recognise(frame, grid: grid, cue: cue, hint: hint, careful: false, started: started) }
+            // Keep the slot until a scheduled second look finishes, so another full-resolution copy cannot pile up.
+            if !pendingSecondLook { intake.async { [self] in busy = false } }
+        }
+    }
+
+    @discardableResult
+    private func recognise(_ pixels: CVPixelBuffer, grid: PixelGrid?, cue: SceneCue?, hint: Platform?, careful: Bool, started: Double) -> Bool {
         // The second look zooms in on the card, which gives Vision more pixels per letter.
         let region = careful ? Box(0, 0.4, 1, 0.6) : Box(0, 0, 1, 1)
-        guard let boxes = try? ScreenText.read(pixels, region: region) else { return }
+        let boxes: [TextBox]
+        do { boxes = try ScreenText.read(pixels, region: region) }
+        catch {
+            // Failure is not "no offer". Keep domain and code only.
+            held = nil
+            heldScene = nil
+            let fault = CaptureRead.Fault(error)
+            send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((ProcessInfo.processInfo.systemUptime - started) * 1000), seen: fault.summary))
+            return false
+        }
         let reading = OfferReader.read(boxes, cue: cue, expecting: hint)
-        let events = tracker.ingest(reading, at: now)
-        var seen = "No offer on screen"
+        let events = tracker.ingest(reading, at: Date())
+        var seen = CaptureRead.seen(reading: reading, announced: tracker.live != nil, fault: nil)
         if let reading {
-            seen = tracker.live == nil ? "Offer found, checking the figures" : "Offer read"
             var scene: (MapMarks, Double, [TextBox])?
-            if !events.isEmpty, !careful {
-                let marks = MapMarks(grid, mapBottom: reading.panelTop, avoiding: reading.labels.map(\.box))
-                scene = (marks, Double(grid.height) / Double(grid.width), reading.labels)
+            // First pass uses this frame's grid. Second look is given that same preserved grid, never another offer's.
+            if !events.isEmpty, let grid {
+                scene = HeldMapScene(grid).map(reading: reading)
             }
             emit(events, scene)
         } else {
@@ -126,22 +182,64 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
                 seen = "Driver app: \(stage.stage.rawValue)"
                 send(.event(.stage(stage, boxes.map(\.text))))
             }
-            let signals = PlatformSignal.read(boxes, at: now)
+            let signals = PlatformSignal.read(boxes, at: Date())
             if !signals.isEmpty { send(.event(.signals(signals))) }
         }
-        held = tracker.isUndecided ? pixels : nil
+        let nowUndecided = tracker.isUndecided, nowTracking = tracker.isTracking
+        intake.async { [self] in
+            undecided = nowUndecided
+            tracking = nowTracking
+            send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((ProcessInfo.processInfo.systemUptime - started) * 1000), seen: seen))
+        }
+        held = tracker.isUndecided && !careful ? pixels : nil
+        heldScene = tracker.isUndecided && !careful ? grid.map(HeldMapScene.init) : nil
         secondLook?.cancel()
-        if tracker.isUndecided {
+        if tracker.isUndecided && !careful {
             // A still screen sends no further frames, so the same one is read again more closely.
             let work = DispatchWorkItem { [weak self] in
-                guard let self, let pixels = self.held, !self.inFront else { return }
+                guard let self else { return }
+                guard let pixels = self.held else { self.intake.async { self.busy = false }; return }
+                let scene = self.heldScene
                 self.held = nil
-                self.handle(pixels, careful: true)
+                self.heldScene = nil
+                autoreleasepool { _ = self.recognise(pixels, grid: scene?.grid, cue: cue, hint: hint, careful: true, started: ProcessInfo.processInfo.systemUptime) }
+                self.intake.async { self.busy = false }
             }
             secondLook = work
             queue.asyncAfter(deadline: .now() + 0.35, execute: work)
+            return true
         }
-        send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((process.systemUptime - start) * 1000), seen: seen))
+        held = nil
+        heldScene = nil
+        return false
+    }
+
+    /// One uncompressed copy, used only while that frame is being read or held for a second look.
+    private static func copy(_ src: CVPixelBuffer) -> CVPixelBuffer? {
+        let width = CVPixelBufferGetWidth(src), height = CVPixelBufferGetHeight(src)
+        var dst: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        guard CVPixelBufferCreate(kCFAllocatorDefault, width, height, CVPixelBufferGetPixelFormatType(src), attrs, &dst) == kCVReturnSuccess, let dst else { return nil }
+        CVPixelBufferLockBaseAddress(src, .readOnly)
+        CVPixelBufferLockBaseAddress(dst, [])
+        defer {
+            CVPixelBufferUnlockBaseAddress(dst, [])
+            CVPixelBufferUnlockBaseAddress(src, .readOnly)
+        }
+        if CVPixelBufferGetPlaneCount(src) == 0 {
+            guard let s = CVPixelBufferGetBaseAddress(src), let d = CVPixelBufferGetBaseAddress(dst) else { return nil }
+            let srcStride = CVPixelBufferGetBytesPerRow(src), dstStride = CVPixelBufferGetBytesPerRow(dst)
+            let row = min(srcStride, dstStride)
+            for y in 0..<height { memcpy(d.advanced(by: y * dstStride), s.advanced(by: y * srcStride), row) }
+        } else {
+            for plane in 0..<CVPixelBufferGetPlaneCount(src) {
+                guard let s = CVPixelBufferGetBaseAddressOfPlane(src, plane), let d = CVPixelBufferGetBaseAddressOfPlane(dst, plane) else { return nil }
+                let srcStride = CVPixelBufferGetBytesPerRowOfPlane(src, plane), dstStride = CVPixelBufferGetBytesPerRowOfPlane(dst, plane)
+                let rows = CVPixelBufferGetHeightOfPlane(src, plane), row = min(srcStride, dstStride)
+                for y in 0..<rows { memcpy(d.advanced(by: y * dstStride), s.advanced(by: y * srcStride), row) }
+            }
+        }
+        return dst
     }
 
     /// Pixel size of the display, so small text is captured at full resolution.
@@ -170,7 +268,8 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
         picker.isActive = false
         if let stream { Task { try? await stream.stopCapture() } }
         stream = nil
-        queue.async { [self] in held = nil; secondLook?.cancel() }
+        intake.async { [self] in busy = false }
+        queue.async { [self] in held = nil; heldScene = nil; secondLook?.cancel() }
     }
     private func fail(_ why: String) { close(); send(.ended(why)) }
     #endif
@@ -195,7 +294,7 @@ extension CaptureSession: SCContentSharingPickerObserver, SCStreamDelegate, SCSt
             let next = SCStream(filter: filter, configuration: config, delegate: self)
             self.stream = next
             do {
-                try next.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.queue)
+                try next.addStreamOutput(self, type: .screen, sampleHandlerQueue: self.intake)
                 try await next.startCapture()
                 self.send(.started)
             } catch { self.fail("Screen reading could not start") }
@@ -204,7 +303,7 @@ extension CaptureSession: SCContentSharingPickerObserver, SCStreamDelegate, SCSt
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, !inFront, let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
-        autoreleasepool { handle(pixels) }
+        autoreleasepool { consider(pixels) }
     }
 }
 #endif
