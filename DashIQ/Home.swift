@@ -27,10 +27,12 @@ extension Dashboard {
                     Action("Complete delivery","checkmark.circle.fill") { editing = o }
                 }
             }
+            if planner.heading { ridePanel }
             TimelineView(.periodic(from:.now,by:30)) { context in
                 ShiftMap(book:$book,area:$area,speed:bikeSpeed,
                          extra:extraDistance,now:context.date,occupied:!pending.isEmpty)
             }
+            if !planner.heading { ridePanel }
             if layout != .shift {
                 TimelineView(.periodic(from:.now,by:15)) { context in summary(context.date) }
             }
@@ -50,6 +52,11 @@ extension Dashboard {
                 }
             }
             Text("Use only when safely stopped. Open Analyse for a practice offer or manual entry.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+    var ridePanel:some View {
+        TimelineView(.periodic(from:.now,by:60)) { _ in
+            RideHomePanel(planner:planner,origin:rideOrigin,originLabel:locator.recentPoint == nil ? "From "+area : "Recent GPS",speed:bikeSpeed,extra:extraDistance)
         }
     }
     func summary(_ now:Date) -> some View {

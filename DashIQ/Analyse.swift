@@ -70,6 +70,7 @@ extension Dashboard {
                 if mins.isEmpty {
                     Text("Auto time includes \(fmt(learnedWait)) min pickup, \(fmt(extraDistance*100))% extra travel and 4 min per extra drop.").font(.caption).foregroundStyle(.secondary)
                 }
+                destinationEditor
                 if checkDrops { Text("Drop-offs weren’t clear. Confirm the suggested count.").font(.caption).foregroundStyle(cautionTone) }
                 Stepper("Drop-offs · \(drops)",value:$drops,in:1...9)
                 DisclosureGroup("Orders and pickups") {
@@ -129,6 +130,7 @@ extension Dashboard {
         }
     }
     func reset() {
+        chosenDrop = nil; dropName = ""
         orders = 0; pickupStops = 0; checkDrops = false
         replaceOnNextScan = false
         pay = ""; km = ""; mins = ""; venue = ""; source = nil; drops = 1
@@ -222,6 +224,10 @@ extension Dashboard {
         pay = fields.pay.map { String($0) } ?? ""; km = fields.km.map { String($0) } ?? ""
         mins = fields.minutes.map { String($0) } ?? ""
         applyRoute(fields.route)
+        if let name = DropArea.match(raw,names:savedAreas.map(\.area),route:fields.route) {
+            chosenDrop = savedAreas.first { $0.area == name }?.location
+            dropName = name+" · check"
+        }
         review = fields.uncertain || checkDrops || weak || !caution.isEmpty || quote == nil
         if raw.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
             notice = "No text detected. Try again with the offer fully visible."

@@ -71,6 +71,11 @@ final class ShiftLocator:NSObject,ObservableObject,CLLocationManagerDelegate {
         if enabled { status = "Waiting for GPS · check area" }
     }
 
+    var recentPoint:Point? {
+        guard enabled,let fix,ZoneMatch.valid(age:Date().timeIntervalSince(fix.timestamp),accuracy:fix.horizontalAccuracy) else { return nil }
+        return .from(fix.coordinate)
+    }
+
     func stamp(_ moment:Moment) {
         guard enabled else { return }
         let now = Date()

@@ -19,10 +19,10 @@ final class DisplayCapture: ObservableObject {
 
     typealias Reading = LiveReading
 
-    func start() {
+    func start(areas:[String]) {
         guard session == nil else { return }
         if #available(iOS 27.0, *) {
-            let driver = DisplayDriver(owner:self)
+            let driver = DisplayDriver(owner:self,areas:areas)
             session = driver
             active = true
             frames = 0
@@ -70,7 +70,8 @@ private final class DisplayDriver: NSObject, SCContentSharingPickerObserver, SCS
     private var last = -10.0
     private var count = 0
 
-    init(owner: DisplayCapture) { self.owner = owner; super.init() }
+    private let areas:[String]
+    init(owner: DisplayCapture,areas:[String]) { self.owner = owner; self.areas = areas; super.init() }
 
     func present() {
         let picker = SCContentSharingPicker.shared
@@ -143,7 +144,7 @@ private final class DisplayDriver: NSObject, SCContentSharingPickerObserver, SCS
                 let weak = candidate && rows.contains { item in
                     item.confidence < 0.65 && item.string.range(of:#"(?i)\$|\d\s*(?:km|m\b|min|orders?|deliveries|drop|pick)"#,options:.regularExpression) != nil
                 }
-                let offer = candidate && !weak ? LiveOffer(raw) : nil
+                let offer = candidate && !weak ? LiveOffer(raw,areas:areas) : nil
                 let hint = !candidate ? "No visible offer card." :
                     weak ? "Unclear price, distance or count. Hold the offer still." :
                     offer == nil ? "Missing or conflicting figures. Check the driver app." :

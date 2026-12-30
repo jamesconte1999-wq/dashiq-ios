@@ -57,7 +57,7 @@ extension Dashboard {
                     Button("Count promo from now") { promoStart = Date().timeIntervalSince1970 }
                     Text(promoStart == 0 ? "Currently counting all logged completions." : "Counting since " + Date(timeIntervalSince1970:promoStart).formatted()).font(.footnote)
                 }
-                Section("DashIQ 0.3 · Build 12") {
+                Section("DashIQ 0.3 · Build 13") {
                     Text("Independent of DoorDash, Uber and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No screen images or full OCR transcripts are saved. Logged trips include the pickup names you keep.").font(.footnote)
                 }
             }.navigationTitle("Settings").tint(lime)

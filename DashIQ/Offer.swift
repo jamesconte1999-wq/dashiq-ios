@@ -199,6 +199,7 @@ struct LiveOffer: Equatable {
     let km: Double
     let minutes: Double?
     let route: RouteDetails
+    let destination:String?
     var drops: Int { route.suggestedDrops }
     var needsCheck: Bool { route.conflict || route.addOn || (route.stops == nil && minutes == nil) }
 
@@ -211,7 +212,7 @@ struct LiveOffer: Equatable {
         return actions.count == 1 && ["delivery","deliver by","deliveries","pickup","pick up","guaranteed","incl. expected tip","total trip","door dash","doordash","uber eats","orders"].contains { text.contains($0) }
     }
 
-    init?(_ raw: String) {
+    init?(_ raw: String, areas:[String] = []) {
         guard Self.looksLikeCard(raw) else { return nil }
         let text = raw.lowercased()
         let fields = OfferFields.parse(raw)
@@ -224,6 +225,7 @@ struct LiveOffer: Equatable {
         km = k
         minutes = fields.minutes
         route = fields.route
+        destination = DropArea.match(raw,names:areas,route:fields.route)
     }
 }
 

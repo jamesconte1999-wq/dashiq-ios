@@ -201,3 +201,45 @@ enum ZoneMatch {
         return AreaPin(area:"Zone \(n)",location:cell)
     }
 }
+
+struct ReturnEstimate {
+    let distance:Double
+    let minutes:Int
+    let gain:Double
+    let extraTime:Int
+    let hourly:Double
+
+    init(home:Point,start:Point,finish:Point,trip:Offer,speed:Double,extra:Double,cost:Double) {
+        let multiplier = 1 + max(0,extra)
+        let before = start.km(to:home)*multiplier
+        let after = finish.km(to:home)*multiplier
+        let pace = 60/max(1,speed)
+        distance = after
+        minutes = Int(ceil(after*pace))
+        gain = before-after
+        extraTime = Int(ceil(trip.minutes+after*pace-before*pace))
+        hourly = (trip.net-after*cost)*60/max(1,trip.minutes+after*pace)
+    }
+}
+
+enum DropArea {
+    // Only retain an existing area name. Never copy address lines from a scan.
+    static func match(_ text:String,names:[String],route:RouteDetails) -> String? {
+        guard !route.conflict, !route.addOn,route.suggestedDrops == 1,route.visibleDropLabels <= 1,
+              (route.orders ?? 1) == 1 else { return nil }
+        let lines = text.lowercased().components(separatedBy:.newlines)
+        let markers = lines.indices.filter { i in
+            lines[i].range(of:#"^\s*(?:customer\s+)?(?:drop[ -]?off|deliver to|destination)\b"#,options:.regularExpression) != nil
+        }
+        guard markers.count == 1,let index = markers.first else { return nil }
+        let candidate = lines[index...].prefix(2).joined(separator:" ")
+        var matches:[String] = []
+        for name in names {
+            let key = AreaPin.key(name)
+            guard key.count >= 3, !key.hasPrefix("zone ") else { continue }
+            let pattern = #"\b"# + NSRegularExpression.escapedPattern(for:key) + #"\b(?=\s*(?:,?\s*nsw\b|\d{4}\b|$))"#
+            if candidate.range(of:pattern,options:.regularExpression) != nil { matches.append(name) }
+        }
+        return matches.count == 1 ? matches.first : nil
+    }
+}

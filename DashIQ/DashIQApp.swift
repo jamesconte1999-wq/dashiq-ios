@@ -75,6 +75,10 @@ struct Ledger: Codable {
 }
 struct Dashboard: View {
     @Environment(\.scenePhase) var phase
+    @StateObject var planner = ReturnPlanner()
+    @State var placingDrop = false
+    @State var chosenDrop:Point?
+    @State var dropName = ""
     @StateObject var locator = ShiftLocator()
     @AppStorage("smartLocation") var smartLocation = false
     @StateObject var capture = DisplayCapture()
@@ -168,7 +172,7 @@ struct Dashboard: View {
         .alert("End shift?",isPresented:$confirmEnd) {
             Button("End shift") {
                 if let start = book.start { book.sessions.append(Session(start:start,end:Date())) }
-                locator.configure(false); capture.stop(); book.start = nil; book.syncIdle(Date(),area:area); book.save()
+                planner.heading = false; locator.configure(false); capture.stop(); book.start = nil; book.syncIdle(Date(),area:area); book.save()
             }
             Button("Cancel",role:.cancel) {}
         } message: { Text("Your earnings and history will stay on this phone. Pending offers stay open.") }

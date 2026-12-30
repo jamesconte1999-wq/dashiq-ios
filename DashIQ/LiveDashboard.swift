@@ -43,6 +43,13 @@ extension Dashboard {
     func rateDifference(_ first:LiveReading,_ second:LiveReading) -> String {
         guard !first.offer.needsCheck, !second.offer.needsCheck else { return "Check missing trip details first" }
         let a = liveQuote(first), b = liveQuote(second)
+        if planner.heading {
+            guard let x = returnEstimate(a,destination:autoDrop(first)),let y = returnEstimate(b,destination:autoDrop(second)) else {
+                return "Check both final drops before comparing rides home"
+            }
+            if abs(x.hourly-y.hourly) < 1 { return "Similar estimated rates including the ride home" }
+            return (x.hourly > y.hourly ? first : second).offer.platform.rawValue+" · higher rate including ride home"
+        }
         let difference = abs(a.hourly - b.hourly)
         if difference < 1 { return "Similar estimated rates" }
         let higher = a.hourly > b.hourly ? first : second
@@ -77,6 +84,7 @@ extension Dashboard {
                             Text(v.needsCheck ? "Check details" : "\(money(q.hourly))/h").font(.title3.bold()).foregroundStyle(v.needsCheck ? cautionTone : Color.primary)
                         }.monospacedDigit()
                         Text("\(fmt(v.km)) km · \(v.minutes == nil ? "~" : "")\(fmt(q.offer.minutes)) min · \(v.route.dropLabel)").font(.subheadline)
+                        if !sample { homeImpact(q,destination:autoDrop(item),compact:true) }
                         Text(v.route.names.isEmpty ? "Check pickup" : v.route.names.joined(separator:" · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityHint(sample ? "Sample only" : "Review this offer")
@@ -102,6 +110,12 @@ extension Dashboard {
                 return "\(item.offer.platform.rawValue) \(rate)"
             }
             capture.say("Recent scans. " + rates.joined(separator:". "))
+            return
+        }
+        if planner.heading && !value.needsCheck {
+            if let impact = returnEstimate(q,destination:autoDrop(reading)) {
+                capture.say("Estimated \(Int(impact.hourly)) per hour including the ride home. \(impact.minutes) minutes back.")
+            } else { capture.say("\(q.verdict). Check the final drop for the ride home.") }
             return
         }
         let count = value.route.dropLabel
@@ -174,7 +188,7 @@ extension Dashboard {
                     }
                     if capture.status != "Ready" { Text(capture.status).foregroundStyle(sky).font(.footnote) }
                     Text("Reads everything visible, including notifications. No video or audio is saved. Stop before opening private apps.").font(.footnote).foregroundStyle(.secondary)
-                    Action("Start display capture","record.circle") { capture.start() }
+                    Action("Start display capture","record.circle") { capture.start(areas:savedAreas.map(\.area)) }
                     Toggle("Speak verdicts",isOn:$voice).font(.subheadline)
                     Button("Preview sample offers") {
                         showPair = false
@@ -231,6 +245,10 @@ extension Dashboard {
                     Label(name,systemImage:"storefront").font(.subheadline.bold())
                 }
             }
+            if !sample && !route.addOn {
+                if planner.heading,let name = v.destination { Text("Possible final drop · "+name).font(.caption) }
+                homeImpact(q,destination:autoDrop(reading))
+            }
             if route.addOn { Text("Possible add-on. Check the combined totals.").font(.caption).foregroundStyle(cautionTone) }
             if !sample && !logged && !busy && !route.addOn {
                 HStack {
@@ -252,6 +270,8 @@ extension Dashboard {
         km = String(value.km)
         mins = value.minutes.map { String($0) } ?? ""
         applyRoute(value.route)
+        chosenDrop = autoDrop(reading)
+        dropName = value.destination.map { $0+" · check" } ?? ""
         review = true
         notice = "Check the restaurant, drop-offs and totals before logging."
         tab = 1
