@@ -91,7 +91,7 @@ struct RideHomePanel:View {
             }
             if !planner.message.isEmpty { Text(planner.message).font(.caption) }
             if let home = planner.home {
-                Toggle("Heading home",isOn:$planner.heading)
+                Toggle("Finishing soon · heading home",isOn:$planner.heading)
                 if let origin {
                     let km = route ?? origin.km(to:home)*(1+extra)
                     let mins = Int(ceil(km*60/max(1,speed)))
@@ -145,6 +145,10 @@ extension Dashboard {
         guard let home = planner.home,let origin = rideOrigin,let destination else { return nil }
         return ReturnEstimate(home:home,start:origin,finish:destination,trip:quote.offer,speed:bikeSpeed,extra:extraDistance,cost:costBike)
     }
+    func returnRange(_ quote:Quote) -> ReturnRange? {
+        guard let home = planner.home,let origin = rideOrigin else { return nil }
+        return ReturnRange(home:home,start:origin,trip:quote.offer,speed:bikeSpeed,extra:extraDistance,cost:costBike)
+    }
     func autoDrop(_ reading:LiveReading) -> Point? {
         guard let name = reading.offer.destination else { return nil }
         return savedAreas.first { $0.area == name }?.location
@@ -161,19 +165,29 @@ extension Dashboard {
                     }
                 }
             } else {
-                Label("Unknown ride back · set final drop in Review",systemImage:"house").font(.caption).foregroundStyle(sky)
+                if let range = returnRange(quote) {
+                    VStack(alignment:.leading,spacing:5) {
+                        Label("Final drop unknown · direction unverified",systemImage:"location.slash").font(.caption).foregroundStyle(sky)
+                        Text("~\(range.lowMinutes)–\(range.highMinutes) min back · \(money(range.lowHourly))–\(money(range.highHourly))/h incl. return").font(.caption.bold())
+                        if !compact {
+                            Text("Rough scenarios from offer distance, not actual cycling routes. No location entry needed; review only if you want a narrower estimate.").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                } else {
+                    Label("No return estimate · waiting area or location needed",systemImage:"house").font(.caption).foregroundStyle(sky)
+                }
             }
         }
     }
     @ViewBuilder var destinationEditor:some View {
         if planner.home != nil {
-            Toggle("Heading home",isOn:$planner.heading)
+            Toggle("Finishing soon · heading home",isOn:$planner.heading)
             if planner.heading {
                 Menu {
                     ForEach(savedAreas) { pin in Button(pin.area) { chosenDrop = pin.location; dropName = pin.area } }
                     Button("Choose on map") { placingDrop = true }
                     Button("Clear",role:.destructive) { chosenDrop = nil; dropName = "" }
-                } label: { Label(dropName.isEmpty ? "Set final drop area" : "Final drop · "+dropName,systemImage:"mappin.circle.fill") }
+                } label: { Label(dropName.isEmpty ? "Refine final drop (optional)" : "Final drop · "+dropName,systemImage:"mappin.circle.fill") }
                 .sheet(isPresented:$placingDrop) {
                     PrivatePin(title:"Final drop area",initial:chosenDrop ?? rideOrigin ?? .chatswood) {
                         chosenDrop = $0; dropName = "Temporary pin"
