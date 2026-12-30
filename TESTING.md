@@ -23,6 +23,7 @@ Install over the existing app with the same Apple Account. Then check, in order:
 5. **Background.** Leave Dasher open for 15 minutes. The timer, location and reading should continue.
 6. **Real delivery.** Note where the automatic steps were right, wrong or silent. The Ledger entry lists each one with its reason.
 7. **Heat and battery.** Note battery use over an hour.
+8. **OCR self-test.** In Setup, run OCR self-test and note accurate versus fast results, including any error domain and code. Do not treat a hosted Mac failure as proof of the phone result.
 
 If an offer is misread, take a screenshot and use Check an offer by hand. If that is also wrong, the screenshot is what a future fix needs. Cover customer details first.
 

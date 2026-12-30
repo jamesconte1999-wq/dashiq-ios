@@ -236,7 +236,7 @@ public struct SamplingPolicy: Sendable {
     public private(set) var reads = 0
     public private(set) var skipped = 0
 
-    public mutating func shouldRead(at time: Double, fingerprint: [UInt8], button: Bool, undecided: Bool, tracking: Bool, expecting: Bool) -> Bool {
+    public mutating func shouldRead(at time: Double, fingerprint: [UInt8], button: Bool, undecided: Bool, tracking: Bool, expecting: Bool, fallback: Bool = false) -> Bool {
         guard heat != .critical else { skipped += 1; return false }
         let change = PixelGrid.difference(fingerprint, lastPrint)
         var gap = 1.2
@@ -244,11 +244,13 @@ public struct SamplingPolicy: Sendable {
         if tracking { gap = 1.0 }
         if button { gap = tracking ? 0.8 : 0.3 }
         if undecided { gap = 0.3 }
+        // Fast fallback needs another live frame even when the card has not moved.
+        if fallback { gap = min(gap, 0.35) }
         if heat == .warm || lowPower { gap *= 1.5 }
         if heat == .hot { gap *= 2.5 }
         let since = time - lastRead
-        // An unchanged screen is only re-read while an offer still needs a second look.
-        if change < 6, !undecided, since < 6 { skipped += 1; return false }
+        // An unchanged screen is only re-read while an offer still needs a second look, or while fast fallback is collecting frames.
+        if change < 6, !undecided, !fallback, since < 6 { skipped += 1; return false }
         guard since >= gap else { skipped += 1; return false }
         lastRead = time
         lastPrint = fingerprint

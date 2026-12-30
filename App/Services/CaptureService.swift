@@ -76,6 +76,10 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
     private var inFront = true
     private var expecting: (Platform, Date)?
     private var held: CVPixelBuffer?
+    private var heldFrame: UInt64 = 0
+    private var frameSerial: UInt64 = 0
+    private var fallback = false
+    private var fallbackFrames = DistinctFrames()
     private var secondLook: DispatchWorkItem?
     private var cooling = false
     #if !targetEnvironment(simulator)
@@ -87,7 +91,7 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
     func setInFront(_ value: Bool) {
         queue.async { [self] in
             inFront = value
-            if value { held = nil; emit(tracker.close(at: Date()), nil) }
+            if value { held = nil; fallback = false; fallbackFrames.reset(); emit(tracker.close(at: Date()), nil) }
         }
     }
     func expect(_ platform: Platform) { queue.async { [self] in expecting = (platform, Date()) } }
@@ -96,7 +100,7 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
         for e in events { send(.event(.offer(e, scene?.0, scene?.1 ?? 2.17, scene?.2 ?? []))) }
     }
 
-    private func handle(_ pixels: CVPixelBuffer, careful: Bool = false) {
+    private func handle(_ pixels: CVPixelBuffer, careful: Bool = false, frame: UInt64) {
         let process = ProcessInfo.processInfo, start = process.systemUptime
         policy.lowPower = process.isLowPowerModeEnabled
         policy.heat = [.nominal: .normal, .fair: .warm, .serious: .hot, .critical: .critical][process.thermalState] ?? .normal
@@ -105,15 +109,44 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
         let cue = SceneCue(grid), now = Date()
         let hint = expecting.flatMap { now.timeIntervalSince($0.1) < 90 ? $0.0 : nil }
         guard careful || policy.shouldRead(at: start, fingerprint: grid.fingerprint, button: cue.button != nil, undecided: tracker.isUndecided,
-                                           tracking: tracker.isTracking, expecting: hint != nil) else { return }
+                                           tracking: tracker.isTracking, expecting: hint != nil, fallback: fallback) else { return }
         // The second look zooms in on the card, which gives Vision more pixels per letter.
         let region = careful ? Box(0, 0.4, 1, 0.6) : Box(0, 0, 1, 1)
-        guard let boxes = try? ScreenText.read(pixels, region: region) else { return }
+        let boxes: [TextBox]
+        var usedFast = false
+        do {
+            boxes = try ScreenText.read(pixels, region: region)
+            fallback = false
+        } catch {
+            let accurate = error as NSError
+            do {
+                boxes = try ScreenText.readFast(pixels, region: region)
+                usedFast = true
+                fallback = true
+            } catch {
+                let fast = error as NSError
+                send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((process.systemUptime - start) * 1000),
+                               seen: "OCR failed accurate \(accurate.domain) \(accurate.code), fast \(fast.domain) \(fast.code)"))
+                return
+            }
+        }
+        if boxes.isEmpty {
+            send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((process.systemUptime - start) * 1000),
+                           seen: usedFast ? "Fast OCR found no text" : "OCR found no text"))
+            return
+        }
+        // A second look at the same buffer is not a new fast-fallback vote.
+        if usedFast, !fallbackFrames.accept(frame) {
+            send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((process.systemUptime - start) * 1000),
+                           seen: "Fast OCR waiting for a new frame"))
+            return
+        }
         let reading = OfferReader.read(boxes, cue: cue, expecting: hint)
         let events = tracker.ingest(reading, at: now)
-        var seen = "No offer on screen"
+        var seen = reading == nil ? "Parser found no offer" : "No offer on screen"
         if let reading {
-            seen = tracker.live == nil ? "Offer found, checking the figures" : "Offer read"
+            if tracker.live != nil { seen = usedFast ? "Offer read with fast OCR" : "Offer read" }
+            else { seen = usedFast ? "Fast OCR found an offer, checking the figures" : "Offer found, checking the figures" }
             var scene: (MapMarks, Double, [TextBox])?
             if !events.isEmpty, !careful {
                 let marks = MapMarks(grid, mapBottom: reading.panelTop, avoiding: reading.labels.map(\.box))
@@ -130,17 +163,20 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
             if !signals.isEmpty { send(.event(.signals(signals))) }
         }
         held = tracker.isUndecided ? pixels : nil
+        heldFrame = frame
         secondLook?.cancel()
-        if tracker.isUndecided {
+        if tracker.isUndecided, !usedFast {
             // A still screen sends no further frames, so the same one is read again more closely.
             let work = DispatchWorkItem { [weak self] in
                 guard let self, let pixels = self.held, !self.inFront else { return }
+                let frame = self.heldFrame
                 self.held = nil
-                self.handle(pixels, careful: true)
+                self.handle(pixels, careful: true, frame: frame)
             }
             secondLook = work
             queue.asyncAfter(deadline: .now() + 0.35, execute: work)
         }
+        if tracker.live != nil { fallback = false; fallbackFrames.reset() }
         send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((process.systemUptime - start) * 1000), seen: seen))
     }
 
@@ -170,7 +206,7 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
         picker.isActive = false
         if let stream { Task { try? await stream.stopCapture() } }
         stream = nil
-        queue.async { [self] in held = nil; secondLook?.cancel() }
+        queue.async { [self] in held = nil; fallback = false; fallbackFrames.reset(); secondLook?.cancel() }
     }
     private func fail(_ why: String) { close(); send(.ended(why)) }
     #endif
@@ -204,7 +240,9 @@ extension CaptureSession: SCContentSharingPickerObserver, SCStreamDelegate, SCSt
 
     func stream(_ stream: SCStream, didOutputSampleBuffer buffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .screen, !inFront, let pixels = CMSampleBufferGetImageBuffer(buffer) else { return }
-        autoreleasepool { handle(pixels) }
+        frameSerial += 1
+        let frame = frameSerial
+        autoreleasepool { handle(pixels, frame: frame) }
     }
 }
 #endif

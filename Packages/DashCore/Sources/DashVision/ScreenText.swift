@@ -11,13 +11,42 @@ public enum ScreenText {
     /// Reads all text with its position. `region` is in top-left screen fractions; restricting it raises accuracy
     /// because Vision scales the region, not the whole screen, to its working size.
     public static func read(_ handler: VNImageRequestHandler, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .accurate
+        try read(handler, region: region, careful: careful, level: .accurate, imageWidth: nil, imageHeight: nil)
+    }
+    public static func read(_ image: CGImage, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
+        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful, level: .accurate, imageWidth: image.width, imageHeight: image.height)
+    }
+    public static func read(_ pixels: CVPixelBuffer, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
+        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful, level: .accurate,
+                 imageWidth: CVPixelBufferGetWidth(pixels), imageHeight: CVPixelBufferGetHeight(pixels))
+    }
+    /// Fast recognition is only for the live fallback, after accurate recognition has thrown.
+    public static func readFast(_ image: CGImage, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
+        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful, level: .fast, imageWidth: image.width, imageHeight: image.height)
+    }
+    public static func readFast(_ pixels: CVPixelBuffer, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
+        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful, level: .fast,
+                 imageWidth: CVPixelBufferGetWidth(pixels), imageHeight: CVPixelBufferGetHeight(pixels))
+    }
+
+    static func read(_ handler: VNImageRequestHandler, region: Box, careful: Bool, level: VNRequestTextRecognitionLevel, imageWidth: Int?, imageHeight: Int?) throws -> [TextBox] {
+        let captured = RequestFailure()
+        let request = VNRecognizeTextRequest { _, error in captured.error = error }
+        request.recognitionLevel = level
         request.usesLanguageCorrection = careful
         request.recognitionLanguages = ["en-US"]
         request.minimumTextHeight = 0
         request.regionOfInterest = CGRect(x: region.x, y: 1 - region.maxY, width: region.w, height: region.h)
-        try handler.perform([request])
+        do {
+            try handler.perform([request])
+        } catch {
+            logFailure(completion: captured.error, thrown: error, width: imageWidth, height: imageHeight, level: request.recognitionLevel)
+            throw captured.error ?? error
+        }
+        if let error = captured.error {
+            logFailure(completion: error, thrown: error, width: imageWidth, height: imageHeight, level: request.recognitionLevel)
+            throw error
+        }
         return (request.results ?? []).compactMap { item in
             guard let top = item.topCandidates(1).first else { return nil }
             let b = item.boundingBox
@@ -25,12 +54,27 @@ public enum ScreenText {
                            box: Box(region.x + b.minX * region.w, region.y + (1 - b.maxY) * region.h, b.width * region.w, b.height * region.h))
         }
     }
-    public static func read(_ image: CGImage, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful)
+
+    /// Privacy-safe: domain, code, description, image size, recognition level, OS. Never logs recognized text.
+    static func logFailure(completion: Error?, thrown: Error, width: Int?, height: Int?, level: VNRequestTextRecognitionLevel) {
+        let reported = (completion ?? thrown) as NSError
+        let thrownNS = thrown as NSError
+        let size = width.flatMap { w in height.map { "\(w)x\($0)" } } ?? "unknown"
+        let levelName = level == .fast ? "fast" : "accurate"
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        var line = "Vision OCR failed domain=\(reported.domain) code=\(reported.code) description=\(reported.localizedDescription) image=\(size) level=\(levelName) os=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+        if thrownNS.domain != reported.domain || thrownNS.code != reported.code {
+            line += " thrownDomain=\(thrownNS.domain) thrownCode=\(thrownNS.code) thrownDescription=\(thrownNS.localizedDescription)"
+        }
+        if let underlying = reported.userInfo[NSUnderlyingErrorKey] as? NSError {
+            line += " underlyingDomain=\(underlying.domain) underlyingCode=\(underlying.code) underlyingDescription=\(underlying.localizedDescription)"
+        }
+        print(line)
     }
-    public static func read(_ pixels: CVPixelBuffer, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful)
-    }
+}
+
+private final class RequestFailure: @unchecked Sendable {
+    var error: Error?
 }
 
 extension PixelGrid {
