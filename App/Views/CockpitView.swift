@@ -83,6 +83,7 @@ struct TopStrip: View {
     private func status(_ s: Summary?) -> String {
         guard model.onShift, let s else { return "Off shift" }
         if model.isPaused { return "On a break" }
+        if model.capture.status == .cooling { return Format.clock(s.online) + " · cooling" }
         return Format.clock(s.online) + (model.capture.isLive ? " · reading" : " · not reading")
     }
 }

@@ -226,33 +226,65 @@ public struct OfferTracker: Sendable {
 
 /// Decides how often to run text recognition. Reading text is the expensive step; looking for a button is nearly free.
 public struct SamplingPolicy: Sendable {
-    public enum Heat: Int, Sendable { case normal, warm, hot, critical }
+    public enum Heat: Int, Sendable {
+        case normal, warm, hot, critical
+        /// Maps `ProcessInfo.ThermalState.rawValue`: nominal 0, fair 1, serious 2, critical 3.
+        public init(thermalRawValue: Int) {
+            switch thermalRawValue {
+            case 1: self = .warm
+            case 2: self = .hot
+            case 3: self = .critical
+            default: self = .normal
+            }
+        }
+    }
     public var heat = Heat.normal
     public var lowPower = false
     public init() {}
+
+    /// Fingerprint change at or above this means the screen moved.
+    public static let movement = 6.0
+    /// Still-screen observation. Vision is not run on every delivered frame.
+    public static let idleGap = 1.0
 
     private var lastRead = -100.0
     private var lastPrint: [UInt8] = []
     public private(set) var reads = 0
     public private(set) var skipped = 0
 
+    /// Stretches every OCR gap as the phone heats or Low Power Mode is on. Critical heat stops OCR.
+    public var pace: Double {
+        if heat == .critical { return .infinity }
+        if heat == .hot { return 2.5 }
+        if heat == .warm || lowPower { return 1.5 }
+        return 1.0
+    }
+
+    /// Seconds to wait before the next OCR pass.
+    public func gap(moved: Bool, button: Bool, undecided: Bool, tracking: Bool, expecting: Bool) -> Double {
+        var gap = Self.idleGap
+        if moved { gap = 0.45 }
+        if expecting { gap = min(gap, 0.4) }
+        if tracking { gap = min(gap, 0.7) }
+        if button { gap = min(gap, tracking ? 0.45 : 0.3) }
+        if undecided { gap = min(gap, 0.3) }
+        return gap * pace
+    }
+
+    public func moved(from fingerprint: [UInt8]) -> Bool {
+        lastPrint.isEmpty || PixelGrid.difference(fingerprint, lastPrint) >= Self.movement
+    }
+
     public mutating func shouldRead(at time: Double, fingerprint: [UInt8], button: Bool, undecided: Bool, tracking: Bool, expecting: Bool) -> Bool {
         guard heat != .critical else { skipped += 1; return false }
-        let change = PixelGrid.difference(fingerprint, lastPrint)
-        var gap = 1.2
-        if expecting { gap = 0.5 }
-        if tracking { gap = 1.0 }
-        if button { gap = tracking ? 0.8 : 0.3 }
-        if undecided { gap = 0.3 }
-        if heat == .warm || lowPower { gap *= 1.5 }
-        if heat == .hot { gap *= 2.5 }
-        let since = time - lastRead
-        // An unchanged screen is only re-read while an offer still needs a second look.
-        if change < 6, !undecided, since < 6 { skipped += 1; return false }
-        guard since >= gap else { skipped += 1; return false }
+        let wait = gap(moved: moved(from: fingerprint), button: button, undecided: undecided, tracking: tracking, expecting: expecting)
+        guard time - lastRead >= wait else { skipped += 1; return false }
         lastRead = time
         lastPrint = fingerprint
         reads += 1
         return true
     }
+
+    /// A frame arrived while the previous one was still being read. Drop it rather than queue uncompressed pixels.
+    public mutating func noteDropped() { skipped += 1 }
 }

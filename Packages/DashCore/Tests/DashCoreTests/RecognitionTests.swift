@@ -175,14 +175,16 @@ import Testing
         func ask(_ time: Double, _ print: [UInt8], button: Bool = false, undecided: Bool = false) -> Bool {
             p.shouldRead(at: time, fingerprint: print, button: button, undecided: undecided, tracking: undecided, expecting: false)
         }
-        let start = ask(0, quiet), still = (1..<50).filter { ask(Double($0) * 0.1, quiet) }
-        #expect(start && still.isEmpty, "an unchanged screen costs nothing")
-        let button = ask(5.3, changed, button: true), again = ask(5.65, changed, button: true, undecided: true)
+        let start = ask(0, quiet)
+        let idle = ask(1.0, quiet)
+        let between = (1..<10).contains { ask(1.0 + Double($0) * 0.05, quiet) }
+        #expect(start && idle && !between, "a still screen is observed about once a second")
+        let button = ask(1.3, changed, button: true), again = ask(1.65, changed, button: true, undecided: true)
         #expect(button, "an Accept button is read at once")
         #expect(again, "and again if still unsure")
         p.heat = .critical
         let hot = ask(60, quiet, button: true, undecided: true)
-        #expect(!hot && p.reads == 3)
+        #expect(!hot && p.reads == 4)
     }
 }
 
