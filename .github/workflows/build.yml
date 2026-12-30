@@ -2,51 +2,71 @@ name: Build DashIQ iOS
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'cursor/**']
 permissions:
   contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  model-tests:
+  core:
+    name: Core logic (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 6
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - name: Check Swift syntax and run offer fixtures
+      - run: swift test --package-path Packages/DashCore
+  ipa:
+    name: App and IPA
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate project
         run: |
-          swiftc -frontend -parse DashIQ/*.swift
-          swiftc DashIQ/Offer.swift DashIQ/Atlas.swift tests/main.swift -o /tmp/dashiq-tests
-          /tmp/dashiq-tests
-  build:
+          python3 tools/icon.py
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+      - name: Compile for iPhone, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild -project DashIQ.xcodeproj -scheme DashIQ -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee xcodebuild.log | grep -E "error:|warning: .*(App|Shared|Widgets)/|BUILD" || true
+          grep -q "BUILD SUCCEEDED" xcodebuild.log
+      - name: Package and verify
+        run: tools/package_ipa.sh build/Build/Products/Release-iphoneos/DashIQ.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DashIQ-iOS
+          path: |
+            DashIQ.ipa
+            DashIQ-Lite.ipa
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: compiler-diagnostics, path: xcodebuild.log, retention-days: 3 }
+  recognition:
+    name: Apple Vision on offer cards
     runs-on: xcode-27
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Test offer parser
-        run: swiftc DashIQ/Offer.swift DashIQ/Atlas.swift tests/main.swift -o /tmp/dashiq-tests && /tmp/dashiq-tests
-      - name: Generate icon and project
-        run: |
-          python3 scripts/icon.py
+      - run: swift test --package-path Packages/DashCore
+  screens:
+    name: Simulator screenshots
+    runs-on: xcode-27
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tools/icon.py
           command -v xcodegen || brew install xcodegen
           xcodegen generate
-      - name: Compile unsigned iPhone app
+      - name: Compile for the simulator
         run: |
           set -o pipefail
-          xcodebuild -project DashIQ.xcodeproj -scheme DashIQ -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build 2>&1 | tee xcodebuild.log
-      - name: Package IPA
-        run: |
-          mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/DashIQ.app Payload/
-          zip -qry DashIQ.ipa Payload
-      - name: Upload compiler diagnostics
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: compiler-diagnostics
-          path: xcodebuild.log
-          if-no-files-found: ignore
-          retention-days: 3
+          xcodebuild -project DashIQ.xcodeproj -scheme DashIQ -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee xcodebuild-sim.log | grep -E "error:|BUILD" || true
+          grep -q "BUILD SUCCEEDED" xcodebuild-sim.log
+      - run: tools/screenshots.sh build/Build/Products/Debug-iphonesimulator/DashIQ.app
       - uses: actions/upload-artifact@v4
-        with:
-          name: DashIQ-iOS
-          path: DashIQ.ipa
-          retention-days: 7
+        if: always()
+        with: { name: screens, path: screens, retention-days: 14 }

@@ -7,7 +7,7 @@ import Foundation
 public struct Lifecycle: Codable, Equatable, Sendable {
     public enum Question: String, Codable, Sendable { case accepted, completed }
     public enum Action: Equatable, Sendable {
-        case accept(String), decline(String), expire
+        case accept(UUID, String), decline(UUID, String), expire(UUID)
         case reached(Stage, String)
         case complete(Double?, String)
         case ask(Question)
@@ -40,10 +40,6 @@ public struct Lifecycle: Codable, Equatable, Sendable {
 
     var pending: Pending?
     var trip: Trip?
-    var lastStage: (Stage, Int)? {
-        get { repeats.map { ($0.stage, $0.count) } }
-        set { repeats = newValue.map { Repeat(stage: $0.0, count: $0.1) } }
-    }
     struct Repeat: Codable, Equatable, Sendable { var stage: Stage; var count: Int }
     var repeats: Repeat?
     public init() {}
@@ -66,7 +62,7 @@ public struct Lifecycle: Codable, Equatable, Sendable {
 
     public mutating func offerLeft(_ offer: Offer, ending: OfferTracker.Ending, me: Point?, at now: Date) -> [Action] {
         guard trip == nil else { return [] }
-        if ending == .expired { pending = nil; return [.expire] }
+        if ending == .expired { pending = nil; return [.expire(offer.id)] }
         pending = Pending(offer: offer.id, merchants: offer.merchants, pickup: offer.pickup, leftAt: now,
                           startDistance: me.flatMap { m in offer.pickup.map { m.km(to: $0) } })
         return []
@@ -164,8 +160,8 @@ public struct Lifecycle: Codable, Equatable, Sendable {
 
     private mutating func resolve(_ now: Date) -> [Action] {
         guard var p = pending else { return [] }
-        if p.score >= 2.5 { pending = nil; return [.accept(p.why.joined(separator: ", "))] }
-        if p.score <= -2 { pending = nil; return [.decline(p.why.joined(separator: ", "))] }
+        if p.score >= 2.5 { pending = nil; return [.accept(p.offer, p.why.joined(separator: ", "))] }
+        if p.score <= -2 { pending = nil; return [.decline(p.offer, p.why.joined(separator: ", "))] }
         let age = now.timeIntervalSince(p.leftAt)
         if age > 600 { pending = nil; return [] }
         if age > (p.score > 0 ? 12 : 30), !p.asked { p.asked = true; pending = p; return [.ask(.accepted)] }

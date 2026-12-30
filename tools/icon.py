@@ -20,4 +20,4 @@ for y in range(h):
     rows.append(row)
 def chunk(k,v): return struct.pack(">I",len(v))+k+v+struct.pack(">I",zlib.crc32(k+v)&0xffffffff)
 png=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",w,h,8,2,0,0,0))+chunk(b"IDAT",zlib.compress(b"".join(rows),9))+chunk(b"IEND",b"")
-Path("DashIQ/Assets.xcassets/AppIcon.appiconset/Icon.png").write_bytes(png)
+Path("App/Assets.xcassets/AppIcon.appiconset/Icon.png").write_bytes(png)

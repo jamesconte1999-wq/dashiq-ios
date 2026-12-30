@@ -1,21 +1,43 @@
 name: DashIQ
 options:
   deploymentTarget:
-    iOS: '17.0'
+    iOS: '27.0'
+  createIntermediateGroups: true
+packages:
+  DashCore:
+    path: Packages/DashCore
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MARKETING_VERSION: '1.0.0'
+    CURRENT_PROJECT_VERSION: '16'
+    TARGETED_DEVICE_FAMILY: '1'
+    GENERATE_INFOPLIST_FILE: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   DashIQ:
     type: application
     platform: iOS
-    sources: [DashIQ]
+    sources: [App, Shared]
+    dependencies:
+      - package: DashCore
+        product: DashCore
+      - package: DashCore
+        product: DashVision
+      - target: DashIQWidgets
     info:
       path: DashIQ-Info.plist
       properties:
         CFBundleDisplayName: DashIQ
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSPhotoLibraryUsageDescription: DashIQ reads your latest screenshot on-device to analyse delivery offers.
-        NSLocationWhenInUseUsageDescription: Locate centres the map once. Optional Smart location updates waiting areas during shifts, including while driver apps are open. No route is saved.
+        ITSAppUsesNonExemptEncryption: false
+        NSScreenCaptureUsageDescription: DashIQ reads delivery offers on your screen. Frames are analysed on this phone and discarded immediately.
+        NSLocationWhenInUseUsageDescription: Shows where you are, estimates rides and learns which areas bring offers. During a shift this continues while a driver app is open.
+        NSPhotoLibraryUsageDescription: Reads your latest screenshot when you ask DashIQ to check an offer by hand.
+        NSSupportsLiveActivities: true
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIBackgroundModes: [screen-capture, location]
         CFBundleURLTypes:
           - CFBundleURLName: com.dashiq.native.personal.offer
@@ -24,12 +46,25 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dashiq.native.personal
         PRODUCT_NAME: DashIQ
-        SWIFT_VERSION: '5.0'
-        GENERATE_INFOPLIST_FILE: NO
-        INFOPLIST_KEY_CFBundleDisplayName: DashIQ
-        INFOPLIST_KEY_NSPhotoLibraryUsageDescription: DashIQ reads your latest screenshot on-device to analyse delivery offers.
-        INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        TARGETED_DEVICE_FAMILY: '1'
-        MARKETING_VERSION: '0.3.0'
-        CURRENT_PROJECT_VERSION: '15'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  DashIQWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Shared]
+    info:
+      path: DashIQWidgets-Info.plist
+      properties:
+        CFBundleDisplayName: DashIQ
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dashiq.native.personal.widgets
+        SKIP_INSTALL: YES
+schemes:
+  DashIQ:
+    build:
+      targets:
+        DashIQ: all

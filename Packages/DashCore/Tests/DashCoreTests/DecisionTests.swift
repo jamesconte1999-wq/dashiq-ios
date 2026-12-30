@@ -173,11 +173,11 @@ let lane = Point(lat: -33.8155, lon: 151.1665)
 
     @Test func acceptanceNeedsMatchingEvidence() {
         var l = Lifecycle()
-        let left = l.offerLeft(seen(), ending: .left, me: .chatswood, at: t(0))
+        let o = seen(), left = l.offerLeft(o, ending: .left, me: .chatswood, at: t(0))
         let a = l.screen(reading(.toPickup), text: ["Pick up by 6:45 PM", "I Love Pizza"], at: t(3))
         #expect(left.isEmpty)
-        guard case .accept(let why)? = a.first else { Issue.record("\(a)"); return }
-        #expect(why.contains("I Love Pizza"))
+        guard case .accept(let id, let why)? = a.first else { Issue.record("\(a)"); return }
+        #expect(id == o.id && why.contains("I Love Pizza"))
     }
     @Test func stillWaitingMeansDeclined() {
         var l = Lifecycle()
@@ -200,8 +200,8 @@ let lane = Point(lat: -33.8155, lon: 151.1665)
     }
     @Test func expiryIsAutomatic() {
         var l = Lifecycle()
-        let gone = l.offerLeft(seen(), ending: .expired, me: nil, at: t(0))
-        #expect(gone == [.expire] && l.pendingOffer == nil)
+        let o = seen(), gone = l.offerLeft(o, ending: .expired, me: nil, at: t(0))
+        #expect(gone == [.expire(o.id)] && l.pendingOffer == nil)
     }
     @Test func gpsMovesTheDeliveryAlong() {
         var l = Lifecycle(), o = seen()
