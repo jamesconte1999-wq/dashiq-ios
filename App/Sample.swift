@@ -62,6 +62,7 @@ struct Sample {
             s.journal.offers.append(o)
         }
         s.journal.waits.append(Wait(point: Cell(areas[0]).centre, start: now.addingTimeInterval(-540), end: now))
+        // Synthetic sample alerts for simulator screenshots. "Tap to view the details" was not collected from the phone.
         s.journal.alerts = (0..<3).map { DriverAlert(at: now.addingTimeInterval(Double($0) * -1500), platform: .doorDash, title: "New Order", body: "Tap to view the details") }
 
         var live = LiveOffer()

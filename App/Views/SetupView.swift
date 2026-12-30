@@ -147,12 +147,12 @@ struct AutomationGuide: View {
     var body: some View {
         Form {
             Section {
-                step(1, "In Shortcuts, tap +, then Automation, then Notification. Choose Dasher. Leave the filter empty.")
+                step(1, "In Shortcuts, tap +, then Automation, then Notification. Choose Dasher. Leave the filter empty until a collected title or message is confirmed on this phone.")
                 step(2, "Add the DashIQ action Check driver notification. Set App to DoorDash. Fill Title and Message from the Notification variable.")
                 step(3, "Add If. Condition: the result is true. Inside it, add Open App and choose Dasher.")
                 step(4, "Repeat with Uber Driver once your account is approved.")
                 Button("Open Shortcuts") { UIApplication.shared.open(URL(string: "shortcuts://")!) }
-            } header: { Text("Going to the driver app") } footer: { Text("This replaces your current unfiltered automation. Dasher then opens only while you are on shift, and never for promotions. Wording DashIQ does not recognise still opens it, so an order is not lost.") }
+            } header: { Text("Going to the driver app") } footer: { Text("This replaces your current unfiltered automation. DashIQ classifies each Dasher alert on this phone. Promotions, customer messages and dash-status wording do not open Dasher or start offer capture. Wording DashIQ does not recognise still opens it, so an order is not lost. DoorDash calls these opportunities New Order, but the exact title and message on this phone are not confirmed yet. Do not paste a Shortcuts filter from sample text.") }
             Section {
                 step(1, "In Shortcuts, tap +, then Automation, then App. Choose Dasher and Is Closed.")
                 step(2, "Add the DashIQ action Return to DashIQ.")
@@ -160,7 +160,7 @@ struct AutomationGuide: View {
             Section {
                 ForEach([Platform.doorDash, .uber], id: \.self) { p in
                     if let s = AlertAdvice.filterSuggestion(model.journal.alerts, platform: p) {
-                        VStack(alignment: .leading, spacing: 4) { Text("\(p.rawValue): filter \(s.field) by").font(.subheadline); Text(s.text).font(.headline).textSelection(.enabled); Text("Seen \(s.count) times").font(.caption).foregroundStyle(Ink.soft) }
+                        VStack(alignment: .leading, spacing: 4) { Text("\(p.rawValue): suggested \(s.field) filter").font(.subheadline); Text(s.text).font(.headline).textSelection(.enabled); Text("Seen \(s.count) times. Confirm this wording on your phone before pasting it into Shortcuts.").font(.caption).foregroundStyle(Ink.soft) }
                     }
                 }
                 if model.journal.alerts.isEmpty { Text("Nothing received yet. Once step 2 is set up, each driver notification appears here.").foregroundStyle(Ink.soft) }

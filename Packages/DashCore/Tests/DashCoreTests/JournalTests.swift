@@ -121,6 +121,7 @@ import Testing
 @Suite struct AlertTests {
     let now = at("2026-12-30 18:30")
     @Test func classifiesConservatively() {
+        // "Tap to view" is a synthetic test string, not collected Dasher wording.
         #expect(DriverAlert.classify("New Order\nTap to view") == .offer)
         #expect(DriverAlert.classify("Delivery request nearby") == .offer)
         #expect(DriverAlert.classify("Peak pay +$3 in Chatswood tonight") == .promotion)
