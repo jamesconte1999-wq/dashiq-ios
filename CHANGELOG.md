@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- Adds an in-app DoorDash offer-alert filter for capture and app switching. Promotions, customer messages and dash-status wording are ignored. Unknown wording still starts capture so an order is not lost. The Shortcuts title/message filter stays unset until real Dasher notifications are collected. DoorDash's official opportunity name is "New Order"; the exact title and message fields on this phone are unconfirmed.
+
 ## 1.0.0 (16), 30 December 2026
 
 Rebuilt from the ground up. Existing history, passes, settings and home pin are imported.

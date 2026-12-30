@@ -438,7 +438,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
         let a = DriverAlert(at: Date(), platform: platform, title: title, body: body)
         journal.alerts.append(a)
         journal.tidy(Date())
-        if a.kind == .offer || a.kind == .other { capture.expect(platform); lastOfferActivity = Date() }
+        if AlertAdvice.shouldExpectOffer(a) { capture.expect(platform); lastOfferActivity = Date() }
         if a.kind == .offer, onShift, trip == nil, let me { journal.sightings.append(Sighting(time: a.at, point: Cell(me).centre, platform: platform)) }
         persist()
         return AlertAdvice.shouldOpenDriver(a, onShift: onShift && !isPaused, busy: trip != nil)
