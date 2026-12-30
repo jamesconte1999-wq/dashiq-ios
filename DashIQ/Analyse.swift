@@ -49,6 +49,12 @@ extension Dashboard {
                 }.accessibilityLabel("Choose screenshot")
             }.disabled(busy)
             if !notice.isEmpty { Text(notice).font(.subheadline).foregroundStyle(review ? Color.orange : sky) }
+            if review && !rawPreview.isEmpty {
+                DisclosureGroup("Recognised text · troubleshooting") {
+                    Text(rawPreview).font(.caption.monospaced()).textSelection(.enabled)
+                    Text("Not saved. May contain private delivery details.").font(.caption2).foregroundStyle(.secondary)
+                }.padding(12).background(panel,in:RoundedRectangle(cornerRadius:12))
+            }
             if let q = quote, !review && !busy { result(q) }
             Tile {
                 HStack { eyebrow(demo ? "Example · no logging" : "Offer details"); Spacer()
@@ -117,7 +123,7 @@ extension Dashboard {
     func reset() {
         replaceOnNextScan = false
         pay = ""; km = ""; mins = ""; venue = ""; source = nil; drops = 1
-        notice = ""; review = false; demo = false; speech.stopSpeaking(at:.immediate)
+        notice = ""; review = false; demo = false; rawPreview = ""; speech.stopSpeaking(at:.immediate)
     }
     func log(_ input:Offer,_ accepted:Bool) {
         if let id = input.source, book.offers.contains(where:{ $0.source == id }) {
@@ -144,15 +150,16 @@ extension Dashboard {
         guard let data = try? await item.loadTransferable(type:Data.self) else { notice = "Image unavailable. Try another or type the details."; return }
         await scan(data, id:item.itemIdentifier, caution:"Chosen image · verify its age and details.")
     }
-    func latest(since:Date? = nil) async {
-        guard !busy else { return }
+    @discardableResult
+    func latest(since:Date? = nil) async -> Bool {
+        guard !busy else { return false }
         let auto = since != nil
-        if auto && (!autoRead || book.start == nil || phase != .active || (!replaceOnNextScan && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty))) { return }
+        if auto && (!autoRead || book.start == nil || phase != .active || (!replaceOnNextScan && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty))) { return true }
         busy = true; defer { busy = false }
         if !auto { tab = 1; reset() }
         let status = await PHPhotoLibrary.requestAuthorization(for:.readWrite)
         guard status == .authorized || status == .limited else {
-            autoRead = false; tab = 1; notice = "Photo access unavailable. Use the photo button to choose an image."; return
+            autoRead = false; tab = 1; notice = "Photo access unavailable. Use the photo button to choose an image."; return true
         }
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key:"creationDate",ascending:false)]
@@ -163,15 +170,15 @@ extension Dashboard {
             let asset = assets.object(at:index)
             if asset.mediaSubtypes.contains(.photoScreenshot) { found = asset; break }
         }
-        guard let asset = found else { if !auto { notice = "No accessible screenshot. Tap the photo button to choose one." }; return }
+        guard let asset = found else { if !auto { notice = "No accessible screenshot. Tap the photo button to choose one." }; return !auto }
         let age = -(asset.creationDate?.timeIntervalSinceNow ?? -999)
         let id = asset.localIdentifier
         if let since {
-            guard let date = asset.creationDate, date >= since.addingTimeInterval(-1), age <= 90, id != seenAsset else { return }
+            guard let date = asset.creationDate, date >= since.addingTimeInterval(-1), age <= 90, id != seenAsset else { return false }
         }
-        if auto && ((!replaceOnNextScan && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty)) || phase != .active) { return }
+        if auto && ((lastExplicitScan.map { $0 >= (since ?? .distantPast) } ?? false) || (!replaceOnNextScan && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty)) || phase != .active) { return true }
         tab = 1
-        if book.offers.contains(where:{ $0.source == id }) { notice = "Already logged. Check Insights → History."; return }
+        if book.offers.contains(where:{ $0.source == id }) { notice = "Already logged. Check Insights → History."; return true }
         let optionsImage = PHImageRequestOptions()
         optionsImage.deliveryMode = .highQualityFormat; optionsImage.isNetworkAccessAllowed = false
         let data: Data? = await withCheckedContinuation { continuation in
@@ -180,14 +187,33 @@ extension Dashboard {
                 continuation.resume(returning:data)
             }
         }
-        guard let data else { notice = "Screenshot unavailable offline. Choose an image manually."; return }
+        guard let data else { notice = "Screenshot unavailable offline. Choose an image manually."; return true }
         let caution = age > 90 || age < -2 ? "Older or undated screenshot." : (id == seenAsset ? "Previously scanned screenshot." : "")
         seenAsset = id
         await scan(data,id:id,caution:caution)
+        return true
+    }
+    func importShortcut(_ raw: String) {
+        tab = 1
+        applyRecognisedText(raw, id:nil, caution:"", weak:false)
+    }
+    func applyRecognisedText(_ raw: String, id: String?, caution: String, weak: Bool) {
+        reset(); source = id
+        rawPreview = raw
+        let fields = OfferFields.parse(raw)
+        pay = fields.pay.map { String($0) } ?? ""; km = fields.km.map { String($0) } ?? ""
+        mins = fields.minutes.map { String($0) } ?? ""; drops = fields.count ?? 1
+        review = fields.uncertain || weak || !caution.isEmpty || quote == nil
+        if raw.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty {
+            notice = "No text detected. Try again with the offer fully visible."
+        } else {
+            notice = review ? "\(caution) Check the figures before rating this offer." : (mins.isEmpty ? "Offer read · travel time estimated." : "Offer read · check the figures.")
+        }
+        if phase == .active { announce() }
     }
     func scan(_ data:Data,id:String?,caution:String) async {
         do {
-            let (fields,weak) = try await Task.detached(priority:.userInitiated) { () -> (OfferFields,Bool) in
+            let (raw,weak) = try await Task.detached(priority:.userInitiated) { () -> (String,Bool) in
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate; request.recognitionLanguages = ["en-US"]
                 request.usesLanguageCorrection = false
@@ -195,14 +221,9 @@ extension Dashboard {
                 let rows = (request.results ?? []).compactMap { $0.topCandidates(1).first }
                 let raw = rows.map(\.string).joined(separator:"\n")
                 let weak = rows.contains { $0.confidence < 0.65 && $0.string.contains(where:{ $0.isNumber }) }
-                return (OfferFields.parse(raw),weak)
+                return (raw,weak)
             }.value
-            reset(); source = id
-            pay = fields.pay.map { String($0) } ?? ""; km = fields.km.map { String($0) } ?? ""
-            mins = fields.minutes.map { String($0) } ?? ""; drops = fields.count ?? 1
-            review = fields.uncertain || weak || !caution.isEmpty || quote == nil
-            notice = review ? "\(caution) Check the figures before rating this offer." : (mins.isEmpty ? "Travel time estimated · check the figures." : "Screenshot read · check the figures.")
-            if phase == .active { announce() }
+            applyRecognisedText(raw, id:id, caution:caution, weak:weak)
         } catch { notice = "Couldn’t read the screenshot. Type the details below." }
     }
 }

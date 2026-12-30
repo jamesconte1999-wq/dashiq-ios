@@ -89,3 +89,14 @@ struct OfferFields {
                     count: unique(stacks).map { Int($0) }, uncertain: ambiguous)
     }
 }
+
+// Local URL handoff from the user's explicit screenshot shortcut.
+enum ShortcutOffer {
+    static func text(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "dashiq", url.host?.lowercased() == "offer",
+              let parts = URLComponents(url:url,resolvingAgainstBaseURL:false),
+              let items = parts.queryItems, items.count == 1, items[0].name == "text",
+              let text = items[0].value, text.utf8.count <= 16000 else { return nil }
+        return text
+    }
+}

@@ -5,7 +5,10 @@ extension Dashboard {
     var settings: some View {
         NavigationStack {
             Form {
-                Section("Quick scan") {
+                Section("One-tap scan") {
+                    Text("Create DashIQ Scan in Apple Shortcuts: Take Screenshot → Extract Text from Image (Screenshot) → URL Encode (Text from Image) → Text (dashiq://offer?text= followed by URL Encoded Text) → Open URLs (Text). Assign to AssistiveTouch. This opens native DashIQ and analyses immediately, even without a shift or Photos access. Check the result before deciding in Dasher.").font(.footnote)
+                }
+                Section("Photo fallback") {
                     Toggle("Scan on return during shifts",isOn:$autoRead)
                         .onChange(of:autoRead) { _, on in
                             if on { Task {
@@ -48,7 +51,7 @@ extension Dashboard {
                     Button("Count promo from now") { promoStart = Date().timeIntervalSince1970 }
                     Text(promoStart == 0 ? "Currently counting all logged completions." : "Counting since " + Date(timeIntervalSince1970:promoStart).formatted()).font(.footnote)
                 }
-                Section("DashIQ 0.3 · Personal edition") {
+                Section("DashIQ 0.3 · Build 6") {
                     Text("Independent of DoorDash and Lime. All figures are estimates. Records and screenshot identifiers stay on this device. No image or recognised text is saved by DashIQ.").font(.footnote)
                 }
             }.navigationTitle("Settings").tint(lime)

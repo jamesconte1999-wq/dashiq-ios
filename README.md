@@ -1,8 +1,18 @@
 # DashIQ · 0.3.0
-Independent offline delivery journal for iPhone, iOS 17 or later. No account, paid API, location access or Shortcuts required. No connection to DoorDash or Lime.
+Independent offline delivery journal for iPhone, iOS 17 or later. No account, paid API or location access required. Optional Shortcuts integration for one-tap scan. No connection to DoorDash or Lime.
 
 ## Install on Windows
 In GitHub Actions open the successful Build DashIQ iOS run, download DashIQ-iOS and extract DashIQ.ipa. Sign locally with a trusted installer such as [iLoader](https://iloader.app/). Connect and trust your unlocked iPhone, import the IPA, and follow developer trust and Developer Mode prompts. Never put credentials or pairing files in GitHub or chat. Free signing typically needs refreshing every seven days. Keep the same signing account and bundle identifier and install over an existing copy to preserve local data. The old v0.2 snapshot is left untouched. Use backup/v0.2.0 to rebuild the previous version.
+
+## One-tap scan (build 6)
+Create a shortcut named DashIQ Scan with these actions:
+1. Take Screenshot
+2. Extract Text from Image (Screenshot)
+3. URL Encode (Text from Image)
+4. Text: type `dashiq://offer?text=` and append the URL Encoded Text magic variable directly (no space or newline).
+5. Open URLs (Text from step 4).
+
+Assign it to AssistiveTouch. It sends the recognised text directly to the native app and does not require a saved screenshot, photo permissions or an active shift. No network requests. Review any uncertain figures; recognised text is not persisted. The existing Photos scan remains a fallback. Test the shortcut with a non-sensitive example before relying on it while stopped.
 
 ## First ride
 1. Try Analyse → Try an example. Clear it afterwards. Check area, vehicle, costs and targets in Settings. Enter prior completed deliveries excluding those logged here.

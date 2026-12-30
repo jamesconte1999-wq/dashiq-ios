@@ -74,6 +74,9 @@ struct Dashboard: View {
     @State var selection: PhotosPickerItem?
     @State var speech = AVSpeechSynthesizer()
     @State var lastBackground: Date?
+    @State var lastExplicitScan: Date?
+    @State var queuedShortcutText: String?
+    @State var rawPreview = ""
     @AppStorage("vehicle") var vehicle = "E-bike"
     @AppStorage("target") var target = 35.0
     @AppStorage("costBike") var costBike = 0.0
@@ -131,6 +134,22 @@ struct Dashboard: View {
             Button("Delete", role:.destructive) { book.offers.removeAll { $0.id == deleting?.id }; book.save() }
             Button("Cancel", role:.cancel) {}
         }
+        .onOpenURL { url in
+            guard url.scheme?.lowercased() == "dashiq" else { return }
+            lastExplicitScan = Date()
+            tab = 1
+            guard let text = ShortcutOffer.text(from: url) else {
+                if !busy { reset(); notice = "Invalid scan link. Check the DashIQ Scan shortcut in Settings." }
+                return
+            }
+            if busy { queuedShortcutText = text } else { importShortcut(text) }
+        }
+        .onChange(of:busy) { _, reading in
+            if !reading, let text = queuedShortcutText {
+                queuedShortcutText = nil
+                importShortcut(text)
+            }
+        }
         .onChange(of:selection) { _, item in
             if let item { Task { await choose(item) } }
         }
@@ -139,7 +158,13 @@ struct Dashboard: View {
             if value == .active, let since = lastBackground {
                 lastBackground = nil
                 if autoRead && book.start != nil && !busy && editing == nil && !passSheet && tab != 3 {
-                    Task { try? await Task.sleep(for:.milliseconds(450)); await latest(since:since) }
+                    Task {
+                        for delay in [450, 650, 1000, 1500] {
+                            try? await Task.sleep(for:.milliseconds(delay))
+                            if phase != .active || (lastExplicitScan.map { $0 >= since } ?? false) { break }
+                            if await latest(since:since) { break }
+                        }
+                    }
                 }
             }
         }

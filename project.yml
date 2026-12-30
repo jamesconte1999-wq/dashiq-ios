@@ -7,16 +7,27 @@ targets:
     type: application
     platform: iOS
     sources: [DashIQ]
+    info:
+      path: DashIQ-Info.plist
+      properties:
+        CFBundleDisplayName: DashIQ
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSPhotoLibraryUsageDescription: DashIQ reads your latest screenshot on-device to analyse delivery offers.
+        UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: com.dashiq.native.personal.offer
+            CFBundleURLSchemes: [dashiq]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dashiq.native.personal
         PRODUCT_NAME: DashIQ
         SWIFT_VERSION: '5.0'
-        GENERATE_INFOPLIST_FILE: YES
+        GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_KEY_CFBundleDisplayName: DashIQ
         INFOPLIST_KEY_NSPhotoLibraryUsageDescription: DashIQ reads your latest screenshot on-device to analyse delivery offers.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: '1'
         MARKETING_VERSION: '0.3.0'
-        CURRENT_PROJECT_VERSION: '5'
+        CURRENT_PROJECT_VERSION: '6'
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
