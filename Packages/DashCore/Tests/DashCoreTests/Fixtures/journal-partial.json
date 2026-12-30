@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "offers": [
+    {
+      "pay": 15.0,
+      "km": 3.5,
+      "minutes": 20,
+      "status": "completed",
+      "platform": "DoorDash"
+    },
+    {
+      "id": "D5462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820220400,
+      "pay": 9.5,
+      "km": 2.2,
+      "minutes": 12,
+      "status": "declined"
+    },
+    {
+      "pay": "x"
+    }
+  ],
+  "shifts": [
+    {
+      "start": 820216800,
+      "end": 820222400
+    }
+  ],
+  "future": {
+    "ignored": true
+  }
+}

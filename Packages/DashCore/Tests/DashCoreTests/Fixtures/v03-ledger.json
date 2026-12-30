@@ -1,0 +1,60 @@
+{
+  "offers": [
+    {
+      "id": "D4462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820126800,
+      "pay": 16.8,
+      "km": 4.1,
+      "minutes": 22,
+      "accepted": true,
+      "completed": true,
+      "venue": "I Love Pizza",
+      "area": "Lane Cove",
+      "vehicle": "E-bike",
+      "cost": 0.4,
+      "actual": 27,
+      "wait": 8,
+      "finished": 820128420,
+      "count": 1,
+      "source": "v03-scan-1"
+    },
+    {
+      "id": "E4462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820128000,
+      "pay": 11.0,
+      "km": 6.0,
+      "minutes": 30,
+      "accepted": false,
+      "completed": false,
+      "venue": "Lane Cove Chinese Kitchen",
+      "area": "Lane Cove",
+      "vehicle": "E-bike"
+    },
+    {
+      "broken": true,
+      "pay": "nope"
+    }
+  ],
+  "sessions": [
+    {
+      "start": 820125000,
+      "end": 820132000
+    }
+  ],
+  "passes": [
+    {
+      "id": "F4462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "start": 820120000,
+      "price": 29.0,
+      "allowance": 200,
+      "used": 55,
+      "hours": 72
+    }
+  ],
+  "expenses": [
+    {
+      "date": 820126800,
+      "amount": 3.5
+    }
+  ]
+}

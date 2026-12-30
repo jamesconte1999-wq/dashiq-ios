@@ -1,0 +1,139 @@
+{
+  "schema": 4,
+  "offers": [
+    {
+      "id": "04462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820220400,
+      "status": "completed",
+      "platform": "Uber Eats",
+      "offered": 17.9,
+      "pay": 18.4,
+      "km": 4.2,
+      "minutes": 24,
+      "minutesAdvertised": true,
+      "merchants": [
+        "Bento House",
+        "Northside Tea"
+      ],
+      "orders": 2,
+      "pickups": 2,
+      "drops": 2,
+      "dropsConfirmed": true,
+      "shopping": false,
+      "redCard": false,
+      "cost": 0.5,
+      "tip": 1.5,
+      "actualMinutes": 29,
+      "waitMinutes": 6,
+      "finished": 820222140,
+      "origin": {
+        "lat": -33.797,
+        "lon": 151.181
+      },
+      "pickup": {
+        "lat": -33.7955,
+        "lon": 151.184
+      },
+      "dropoff": {
+        "lat": -33.8075,
+        "lon": 151.185
+      },
+      "area": "Chatswood",
+      "dropArea": "Artarmon",
+      "milestones": {
+        "accepted": 820220400,
+        "collected": 820221000,
+        "atDropoff": 820221800
+      },
+      "trail": [
+        {
+          "at": 820220400,
+          "what": "Imported from DashIQ 0.3",
+          "automatic": true
+        }
+      ],
+      "source": "s1",
+      "vehicle": "E-bike"
+    }
+  ],
+  "shifts": [
+    {
+      "id": "A5462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "start": 820216800,
+      "end": 820222400,
+      "breaks": [
+        {
+          "start": 820219000,
+          "duration": 600
+        }
+      ]
+    }
+  ],
+  "waits": [
+    {
+      "point": {
+        "lat": -33.797,
+        "lon": 151.181
+      },
+      "start": 820218600,
+      "end": 820220400,
+      "watched": true
+    }
+  ],
+  "sightings": [
+    {
+      "time": 820219500,
+      "point": {
+        "lat": -33.797,
+        "lon": 151.181
+      },
+      "platform": "DoorDash"
+    }
+  ],
+  "spots": [
+    {
+      "id": "B5462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "name": "Chatswood",
+      "point": {
+        "lat": -33.797,
+        "lon": 151.181
+      }
+    }
+  ],
+  "places": [
+    {
+      "name": "Bento House",
+      "point": {
+        "lat": -33.7955,
+        "lon": 151.184
+      },
+      "visits": 2
+    }
+  ],
+  "passes": [
+    {
+      "id": "54462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "start": 820213200,
+      "price": 30,
+      "allowance": 200,
+      "used": 40,
+      "hours": 72
+    }
+  ],
+  "expenses": [
+    {
+      "date": 820220400,
+      "amount": 4
+    }
+  ],
+  "alerts": [
+    {
+      "id": "C5462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "at": 820220300,
+      "platform": "DoorDash",
+      "title": "New Order",
+      "body": "Tap to view",
+      "kind": "offer"
+    }
+  ]
+}
