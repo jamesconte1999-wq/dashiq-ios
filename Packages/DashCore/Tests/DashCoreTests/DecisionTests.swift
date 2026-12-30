@@ -338,6 +338,53 @@ let lane = Point(lat: -33.8155, lon: 151.1665)
         let e = l.location(o.dropoff!, speed: 0, at: t(1200)), f = l.location(o.dropoff!, speed: 0, at: t(1295)), g = l.location(o.dropoff!, speed: 0, at: t(1400))
         #expect(e.isEmpty && f == [.ask(.completed)] && g.isEmpty, "asks once, never completes from GPS alone")
     }
+    @Test func pickupScreenNamingThePendingMerchantAccepts() {
+        let cases: [(Offer, [TextBox])] = [
+            {
+                var o = seen(); o.merchants = ["Lane Cove Chinese Kitchen"]; o.offered = 10.25; return (o, StageScreen.chinesePickup)
+            }(),
+            {
+                var o = seen(); o.merchants = ["I Love Pizza"]; o.offered = 11; return (o, StageScreen.pizzaPickup)
+            }(),
+            {
+                var o = seen(); o.merchants = ["Woolworths"]; o.offered = 26.85; return (o, StageScreen.woolworthsPickup)
+            }(),
+            {
+                var o = seen(); o.merchants = ["Seven Spices Modern Indian Restaurant", "I Love Pizza"]; o.offered = 23.5; return (o, StageScreen.stackedPickup)
+            }(),
+        ]
+        for (offer, boxes) in cases {
+            var l = Lifecycle()
+            _ = l.offerLeft(offer, ending: .left, me: .chatswood, at: t(0))
+            let reading = StageReading.read(boxes)!
+            let named = offer.merchants.contains { m in reading.merchants.contains { Names.similarity($0, m) > 0.8 } }
+            #expect(named, "\(offer.merchants) vs \(reading.merchants)")
+            let actions = l.screen(reading, text: boxes.map(\.text), at: t(3))
+            guard case .accept(let id, let why)? = actions.first else { Issue.record("\(offer.merchants) \(actions)"); continue }
+            #expect(id == offer.id && why.contains(offer.merchants.first!))
+        }
+    }
+    @Test func pickupScreenForADifferentRestaurantDoesNotAccept() {
+        var l = Lifecycle()
+        _ = l.offerLeft(seen(), ending: .left, me: .chatswood, at: t(0))
+        let reading = StageReading.read(StageScreen.chinesePickup)!
+        let first = l.screen(reading, text: StageScreen.chinesePickup.map(\.text), at: t(3))
+        let second = l.screen(reading, text: StageScreen.chinesePickup.map(\.text), at: t(5))
+        #expect(first.isEmpty && second.isEmpty, "a mismatched pickup screen is not proof")
+        #expect(l.pendingOffer != nil)
+        let asked = l.tick(t(31))
+        #expect(asked == [.ask(.accepted)])
+    }
+    @Test func lookalikeScreensDoNotFinishATrip() {
+        var l = Lifecycle()
+        l.began(seen(), at: t(0))
+        l.move(to: .atDropoff, at: t(10))
+        for lines in [["Earnings history", "This week", "A$12.00", "You've earned"], ["Weekly summary", "A$12.00"], ["Challenges", "Complete 8 deliveries", "A$20.00"]] {
+            let boxes = lines.enumerated().map { TextBox($1, box: Box(0.1, 0.1 + Double($0) * 0.05, 0.6, $1.contains("$") ? 0.05 : 0.02)) }
+            #expect(StageReading.read(boxes) == nil)
+        }
+        #expect(l.tripOffer != nil)
+    }
     @Test func completionReadsFinalPayOnce() {
         var l = Lifecycle()
         l.began(seen(drops: 2), at: t(0))

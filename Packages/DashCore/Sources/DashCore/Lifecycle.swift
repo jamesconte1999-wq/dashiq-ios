@@ -81,11 +81,19 @@ public struct Lifecycle: Codable, Equatable, Sendable {
         repeats = repeats?.stage == reading.stage ? Repeat(stage: reading.stage, count: repeats!.count + 1) : Repeat(stage: reading.stage, count: 1)
         let steady = repeats!.count >= 2
         if var p = pending {
-            let named = p.merchants.contains { m in text.contains { Names.similarity($0, m) > 0.8 } }
+            let named = p.merchants.contains { m in
+                reading.merchants.contains { Names.similarity($0, m) > 0.8 } || text.contains { Names.similarity($0, m) > 0.8 }
+            }
+            let otherPlace = !reading.merchants.isEmpty && !named
             switch reading.stage {
             case .toPickup, .atPickup:
-                p.score = max(p.score, named ? 3.2 : steady ? 2.6 : 1.4)
-                p.why.append(named ? "pickup screen shows \(p.merchants.first ?? "the restaurant")" : "pickup screen appeared")
+                if otherPlace {
+                    p.score = min(p.score, 1.4)
+                    p.why.append("pickup screen shows a different restaurant")
+                } else {
+                    p.score = max(p.score, named ? 3.2 : steady ? 2.6 : 1.4)
+                    p.why.append(named ? "pickup screen shows \(p.merchants.first ?? "the restaurant")" : "pickup screen appeared")
+                }
             case .waiting where steady: p.score = min(p.score, -2.5); p.why.append("still looking for offers")
             default: break
             }

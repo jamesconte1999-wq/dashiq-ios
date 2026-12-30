@@ -12,6 +12,8 @@
 
 The fixture cards are **reconstructions from descriptions**, not screenshots. Uber wording comes from Fair Work Commission exhibit AH-7 (MS2024/3). Delivery-stage phrases come from help pages and guides and are unconfirmed on an Australian device.
 
+Pickup, completion and earnings fixtures are also synthetic. Merchant names on the pickup fixtures are taken from the four reported offers so a later pickup screen can corroborate the pending card. The owner did not supply photographs of those later screens.
+
 ## Device checklist
 
 Install over the existing app with the same Apple Account. Then check, in order:

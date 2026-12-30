@@ -6,6 +6,7 @@ Rebuilt from the ground up. Existing history, passes, settings and home pin are 
 
 **Reading offers**
 - Reads the four reported DoorDash layouts, including `1 hr 14 min`, `4 stops`, wrapped restaurant names and Shop & Deliver counts.
+- Pickup confirmation screens name the merchant when it is printed. Completion and final-earnings screens yield a timestamp and trip amount only when those figures are clearly shown. Offer cards, earnings history, weekly summaries and challenges are not treated as a finished trip. Stage phrases still come from help pages and have not all been confirmed on an Australian device.
 - Works on a still screenshot. Earlier builds needed two frames, and a still screen only sends one.
 - Map labels can no longer corrupt a reading. A misread letter no longer resets it.
 - Recognises DoorDash without its name on screen. Uber support uses wording from Australian tribunal exhibits.
