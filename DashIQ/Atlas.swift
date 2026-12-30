@@ -232,13 +232,19 @@ enum DropArea {
             lines[i].range(of:#"^\s*(?:customer\s+)?(?:drop[ -]?off|deliver to|destination)\b"#,options:.regularExpression) != nil
         }
         guard markers.count == 1,let index = markers.first else { return nil }
-        let candidate = lines[index...].prefix(2).joined(separator:" ")
+        // Driver cards sometimes show street and suburb on separate lines.
+        // Stop before another pickup, action or unrelated offer summary.
+        var destinationLines = [lines[index]]
+        for line in lines.dropFirst(index+1).prefix(3) {
+            if line.range(of:#"^\s*(?:pick[ -]?up|restaurant|merchant|store|accept|match|decline|delivery\s*\(|total|guaranteed|trip radar|orders?\b|\$|\d+\s*(?:km|min)\b)"#,options:.regularExpression) != nil { break }
+            if !line.trimmingCharacters(in:.whitespaces).isEmpty { destinationLines.append(line) }
+        }
         var matches:[String] = []
         for name in names {
             let key = AreaPin.key(name)
             guard key.count >= 3, !key.hasPrefix("zone ") else { continue }
-            let pattern = #"\b"# + NSRegularExpression.escapedPattern(for:key) + #"\b(?=\s*(?:,?\s*nsw\b|\d{4}\b|$))"#
-            if candidate.range(of:pattern,options:.regularExpression) != nil { matches.append(name) }
+            let pattern = #"\b"# + NSRegularExpression.escapedPattern(for:key) + #"\b(?=\s*(?:,?\s*nsw\b|,?\s*\d{4}\b|$))"#
+            if destinationLines.contains(where:{ $0.range(of:pattern,options:.regularExpression) != nil }) { matches.append(name) }
         }
         return matches.count == 1 ? matches.first : nil
     }
