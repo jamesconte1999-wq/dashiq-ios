@@ -22,7 +22,7 @@ Install over the existing app with the same Apple Account. Then check, in order:
 4. **Return.** Tap the Dynamic Island. DashIQ opens with the offer card.
 5. **Background.** Leave Dasher open for 15 minutes. The timer, location and reading should continue.
 6. **Real delivery.** Note where the automatic steps were right, wrong or silent. The Ledger entry lists each one with its reason.
-7. **Notifications.** Leave the Shortcuts filter empty. After a few real Dasher alerts appear under Setup → Automatic app switching, confirm the title and message before pasting a filter.
+7. **Notifications.** Leave the Shortcuts filter empty. After a few real Dasher alerts appear under Setup → Automatic app switching, confirm the title and message before pasting a filter. For the field test, Setup → Notification diagnostics can be turned on to keep a local log of title, body, classification, capture and recognition. Clear it afterwards.
 8. **Heat and battery.** Note battery use over an hour.
 
 If an offer is misread, take a screenshot and use Check an offer by hand. If that is also wrong, the screenshot is what a future fix needs. Cover customer details first.

@@ -13,9 +13,11 @@ public struct Journal: Codable, Equatable, Sendable {
     public var passes: [RidePass] = []
     public var expenses: [Expense] = []
     public var alerts: [DriverAlert] = []
+    /// Opt-in field-test records. Missing on older journals, so decoding stays additive.
+    public var diagnostics: [NotificationDiagnostic] = []
     public init() {}
 
-    enum CodingKeys: String, CodingKey { case schema, offers, shifts, waits, sightings, spots, places, passes, expenses, alerts }
+    enum CodingKeys: String, CodingKey { case schema, offers, shifts, waits, sightings, spots, places, passes, expenses, alerts, diagnostics }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // A single damaged record must never cost the rest of the history.
@@ -25,6 +27,7 @@ public struct Journal: Codable, Equatable, Sendable {
         schema = Journal.schema
         offers = list(.offers); shifts = list(.shifts); waits = list(.waits); sightings = list(.sightings)
         spots = list(.spots); places = list(.places); passes = list(.passes); expenses = list(.expenses); alerts = list(.alerts)
+        diagnostics = list(.diagnostics)
     }
 
     public var shift: Shift? { shifts.last.flatMap { $0.end == nil ? $0 : nil } }
@@ -93,6 +96,7 @@ public struct Journal: Codable, Equatable, Sendable {
         sightings.removeAll { $0.time < limit }
         offers.removeAll { [.seen, .expired].contains($0.status) && $0.date < limit }
         if alerts.count > 80 { alerts.removeFirst(alerts.count - 80) }
+        if diagnostics.count > NotificationDiagnostics.cap { diagnostics.removeFirst(diagnostics.count - NotificationDiagnostics.cap) }
     }
 }
 

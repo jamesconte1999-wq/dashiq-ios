@@ -18,6 +18,7 @@ struct SetupView: View {
                 Section {
                     NavigationLink { AutomationGuide() } label: { Label("Automatic app switching", systemImage: "arrow.left.arrow.right.square.fill") }
                     NavigationLink { CaptureHealth() } label: { Label("Screen reading", systemImage: "viewfinder") }
+                    NavigationLink { NotificationDiagnosticsView() } label: { Label("Notification diagnostics", systemImage: "stethoscope") }
                 }
                 Section("Your standards") {
                     Stepper("Target: \(Format.dollars(model.preferences.target)) a trip hour", value: $model.preferences.target, in: 15...90)
@@ -177,5 +178,41 @@ struct AutomationGuide: View {
     }
     private func step(_ n: Int, _ text: String) -> some View {
         HStack(alignment: .top, spacing: 12) { Text("\(n)").font(.figure(15, .bold)).foregroundStyle(Ink.onLime).frame(width: 26, height: 26).background(Ink.lime, in: .circle); Text(text).font(.subheadline) }
+    }
+}
+
+struct NotificationDiagnosticsView: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Toggle("Record notification diagnostics", isOn: $model.preferences.notificationDiagnostics)
+            } footer: { Text("Off by default. When on, DashIQ keeps a local field-test log of each driver notification. Phone numbers and street addresses are removed. Customer details from offer cards are not stored. This does not change capture, app switching, or the Shortcuts filter.") }
+            Section {
+                if model.journal.diagnostics.isEmpty {
+                    Text(model.preferences.notificationDiagnostics ? "Nothing recorded yet. Each driver notification will appear here." : "Turn recording on before the next shift if you want this log.").foregroundStyle(Ink.soft)
+                }
+                ForEach(model.journal.diagnostics.reversed()) { d in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack { Text(d.title.isEmpty ? "No title" : d.title).font(.subheadline.weight(.semibold)).textSelection(.enabled); Spacer(); Text(d.at, format: .dateTime.hour().minute().second()).font(.caption).foregroundStyle(Ink.soft) }
+                        if !d.body.isEmpty { Text(d.body).font(.footnote).foregroundStyle(Ink.soft).textSelection(.enabled) }
+                        Text("\(d.platform.rawValue) · treated as \(d.kind == .other ? "unknown" : d.kind.rawValue)").font(.caption).foregroundStyle(Ink.sky)
+                        Text(d.captureTriggered ? "Capture started" : "Capture not started").font(.caption).foregroundStyle(Ink.soft)
+                        if d.offerRecognised, let latency = d.recognitionLatency {
+                            Text("Offer recognised after \(latencyText(latency))").font(.caption).foregroundStyle(Ink.lime)
+                        } else {
+                            Text("No matching offer recognised yet").font(.caption).foregroundStyle(Ink.soft)
+                        }
+                    }
+                }
+                if !model.journal.diagnostics.isEmpty {
+                    Button("Clear diagnostics", role: .destructive) { model.clearNotificationDiagnostics() }
+                }
+            } header: { Text("Recorded notifications") } footer: { Text("Kept on this phone only. Clear the log after the field test.") }
+        }.scrollContentBackground(.hidden).background(Ink.base).navigationTitle("Notification diagnostics").navigationBarTitleDisplayMode(.inline).tint(Ink.lime)
+    }
+    private func latencyText(_ seconds: TimeInterval) -> String {
+        seconds < 10 ? String(format: "%.1f s", seconds) : "\(Int(seconds.rounded())) s"
     }
 }
