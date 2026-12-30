@@ -1,8 +1,16 @@
-# DashIQ Native • 0.2.0
-Personal offline SwiftUI delivery companion for iPhone (iOS 17+). Independent, not affiliated with DoorDash. No paid APIs or hosting.
+# DashIQ · 0.3.0
+Independent offline delivery journal for iPhone, iOS 17 or later. No account, paid API, location access or Shortcuts required. No connection to DoorDash or Lime.
+
+## Install on Windows
+In GitHub Actions open the successful Build DashIQ iOS run, download DashIQ-iOS and extract DashIQ.ipa. Sign locally with a trusted installer such as [iLoader](https://iloader.app/). Connect and trust your unlocked iPhone, import the IPA, and follow developer trust and Developer Mode prompts. Never put credentials or pairing files in GitHub or chat. Free signing typically needs refreshing every seven days. Keep the same signing account and bundle identifier and install over an existing copy to preserve local data. The old v0.2 snapshot is left untouched. Use backup/v0.2.0 to rebuild the previous version.
+
+## First ride
+1. Try Analyse → Try an example. Clear it afterwards. Check area, vehicle, costs and targets in Settings. Enter prior completed deliveries excluding those logged here.
+2. If using Lime, set the other shift fee to zero. Enter actual pass start, price, duration and minutes. Manually update used minutes from Lime. A pass is expensed on activation. Shift net excludes purchases before that shift.
+3. Optionally enable speech and scan on return. Full Photos access allows automatic discovery of new screenshots. Limited access only sees permitted items. Use the photo button for individual images. During a shift leave a blank offer on Home, Analyse or Insights. Take a screenshot while safely stopped and switch back within 90 seconds. Any new screenshot may be processed locally. If it has not synced into Photos yet, tap Scan latest offer. No overlay or continuous background capture.
+4. Check the numbers, including whether the payout covers all drops. Auto time uses your speed, extra distance, pickup wait and four minutes per additional drop. Trip net excludes fixed fees and tax. A strong result meets both thresholds, borderline meets at least 80% of both. OCR can make mistakes. Always decide in Dasher.
+5. Log accept or decline here. Complete on Home, confirming actual pay, elapsed minutes, restaurant and optional wait. Review history on Insights. End the shift when offline. Earnings are estimates. v0.2 records lack historical cost and session details.
+6. Promo and Fast Pay counters are personal tracking aids. Confirm eligibility, actual earnings and pass details in the respective apps.
 
 ## Build
-Actions > Build DashIQ iOS > Run workflow. Download the DashIQ-iOS artifact, unzip to get the unsigned DashIQ.ipa. On Windows, open official iLoader (https://iloader.app/), connect and trust your unlocked iPhone, sign in with your signing Apple Account, and import DashIQ.ipa. Follow on-device developer trust and Developer Mode prompts. SideStore and WireGuard are optional. Sign locally; never upload Apple credentials or pairing files. Refresh/reinstall before seven-day expiry with the same signing account.
-
-## Use
-Start a shift. While safely stopped, take a screenshot, open Analyse and choose Latest screenshot or Choose screenshot. Verify payout, distance and estimated time before logging. Mark accepted offers completed in Activity. Settings allow configurable car/e-bike costs, allocated pass costs, target net rate and prior delivery count. Estimated earnings are not DoorDash account data, and Fast Pay count is not eligibility verification. No raw screenshots or OCR text are stored. v0.2 adds a one-tap latest-screenshot entry, daily goal and hourly chart, three-level verdict, adjustable speed/wait/extra-distance model, minimum payout per kilometre and maximum profitable time. No overlay, Shortcuts or Live Activities yet. Device testing required.
+Push to main or run Build DashIQ iOS manually. The workflow tests Swift models, generates the icon and Xcode project, compiles an unsigned release, then packages the IPA. Test on an iPhone before relying on Photos, haptics, audio or real-world recognition.

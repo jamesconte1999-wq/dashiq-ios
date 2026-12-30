@@ -1,0 +1,183 @@
+import SwiftUI
+import PhotosUI
+import Photos
+import Vision
+import AVFoundation
+
+extension Dashboard {
+    var learnedWait: Double {
+        let key = venue.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !key.isEmpty else { return pickupWait }
+        let waits = done.filter { $0.venue?.lowercased() == key.lowercased() && $0.area == area }.compactMap(\.wait).suffix(10)
+        return waits.count >= 3 ? waits.reduce(0,+) / Double(waits.count) : pickupWait
+    }
+    var estimate: Double {
+        ceil(number(km) * (1 + extraDistance) * 60 / max(1,bike ? bikeSpeed : carSpeed) + learnedWait + Double(drops-1)*4)
+    }
+    var quote: Quote? {
+        let p = number(pay), k = number(km), m = mins.isEmpty ? estimate : number(mins)
+        guard p > 0, p <= 10000, k > 0, k <= 1000, m >= 1, m <= 1440 else { return nil }
+        let cost = k * (1 + extraDistance) * (bike ? costBike : costCar)
+        let o = Offer(pay:p,km:k,minutes:m,venue:venue.trimmingCharacters(in:.whitespacesAndNewlines),area:area,
+                      vehicle:vehicle,cost:cost,count:drops,source:source)
+        return Quote(offer:o,target:target,floorKM:minimumPayPerKM)
+    }
+    var analyse: some View {
+        page("Analyse") {
+            HStack {
+                Action(busy ? "Reading…" : "Latest screenshot","viewfinder") { Task { await latest() } }
+                PhotosPicker(selection:$selection,matching:.images) {
+                    Image(systemName:"photo.on.rectangle").frame(width:54,height:53)
+                        .background(panel,in:RoundedRectangle(cornerRadius:17))
+                }.accessibilityLabel("Choose screenshot")
+            }.disabled(busy)
+            if !notice.isEmpty { Text(notice).font(.subheadline).foregroundStyle(review ? Color.orange : sky) }
+            if let q = quote, !review && !busy { result(q) }
+            Tile {
+                HStack { eyebrow(demo ? "Example · no logging" : "Offer details"); Spacer()
+                    Button("Clear") { reset() }
+                }
+                HStack {
+                    entry("Pay · $",$pay)
+                    entry("Trip · km",$km)
+                    entry("Time · min",$mins,number(km) > 0 ? fmt(estimate) : "Auto")
+                }
+                if mins.isEmpty {
+                    Text("Auto time includes \(fmt(learnedWait)) min pickup, \(fmt(extraDistance*100))% extra travel and 4 min per extra drop.").font(.caption).foregroundStyle(.secondary)
+                }
+                Stepper("\(drops) \(drops == 1 ? "delivery" : "deliveries")",value:$drops,in:1...9)
+                TextField("Restaurant (optional)",text:$venue).textFieldStyle(.roundedBorder)
+                if review {
+                    Action("I've checked the details","checkmark.shield") {
+                        review = false; notice = "Details confirmed."; announce()
+                    }.disabled(quote == nil)
+                }
+            }.disabled(busy)
+            if let q = quote, !review && !demo && !busy {
+                HStack {
+                    Action("Log decline","xmark",primary:false) { log(q.offer,false) }
+                    Action("Log accept","checkmark") { log(q.offer,true) }
+                }
+            } else if !busy && !review {
+                Action(demo ? "Exit example" : "Try an example","sparkles",primary:false) {
+                    let show = !demo; reset()
+                    if show { demo = true; pay = "14.50"; km = "2.4"; mins = "17"; notice = "Example only · nothing will be saved."; announce() }
+                }
+            }
+            Text("Check every figure while stopped. Logging only updates DashIQ. Accept or decline in Dasher.").font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+    func entry(_ label:String,_ value:Binding<String>,_ hint:String = "0") -> some View {
+        VStack(alignment:.leading) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextField(hint,text:value).keyboardType(.decimalPad).font(.title3.bold().monospacedDigit())
+                .padding(10).background(ink,in:RoundedRectangle(cornerRadius:12)).accessibilityLabel(label)
+        }
+    }
+    func result(_ q:Quote) -> some View {
+        let color = [Color.orange,Color.yellow,lime][q.grade]
+        return Tile(color:color.opacity(0.11)) {
+            Label(q.verdict,systemImage:["arrow.down.right.circle.fill","minus.circle.fill","checkmark.circle.fill"][q.grade])
+                .foregroundStyle(color).font(.title2.bold())
+            HStack(alignment:.firstTextBaseline) {
+                Text(money(q.hourly)).font(.system(size:46,weight:.bold,design:.rounded)).tracking(-1.4).minimumScaleFactor(0.6).lineLimit(1)
+                Text("/ hr").foregroundStyle(.secondary)
+            }
+            HStack { stat("Trip net",money(q.offer.net)); stat("Gross / km",money(q.offer.perKM)); stat("Time limit","\(q.limit) min") }
+            Divider()
+            Text(q.offer.perKM < minimumPayPerKM ? "Below your \(money(minimumPayPerKM))/km minimum." :
+                    q.margin >= 0 ? "\(q.margin) min to spare at \(money(target))/hr." : "Needs to be \(-q.margin) min faster to hit your target.")
+                .font(.subheadline.bold())
+            Text("Estimated after travel costs, before pass and tax.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    func reset() {
+        pay = ""; km = ""; mins = ""; venue = ""; source = nil; drops = 1
+        notice = ""; review = false; demo = false; speech.stopSpeaking(at:.immediate)
+    }
+    func log(_ input:Offer,_ accepted:Bool) {
+        if let id = input.source, book.offers.contains(where:{ $0.source == id }) {
+            notice = "Already logged. Check Insights → History."; return
+        }
+        var o = input
+        if accepted && book.start == nil { begin() }
+        o.date = Date(); o.accepted = accepted
+        book.offers.append(o); book.save(); reset()
+        if accepted { tab = 0 } else { notice = "Decline logged." }
+    }
+    func announce() {
+        guard let q = quote, !review else { return }
+        let feedback: [UINotificationFeedbackGenerator.FeedbackType] = [.error,.warning,.success]
+        UINotificationFeedbackGenerator().notificationOccurred(feedback[q.grade])
+        guard voice else { return }
+        let phrase = AVSpeechUtterance(string:"\(demo ? "Example. " : "")\(q.verdict). Estimated \(Int(q.hourly)) dollars per hour.")
+        phrase.voice = AVSpeechSynthesisVoice(language:"en-AU")
+        speech.stopSpeaking(at:.immediate); speech.speak(phrase)
+    }
+    func choose(_ item:PhotosPickerItem) async {
+        guard !busy else { return }
+        busy = true; reset(); defer { busy = false; selection = nil }
+        guard let data = try? await item.loadTransferable(type:Data.self) else { notice = "Image unavailable. Try another or type the details."; return }
+        await scan(data, id:item.itemIdentifier, caution:"Chosen image · verify its age and details.")
+    }
+    func latest(since:Date? = nil) async {
+        guard !busy else { return }
+        let auto = since != nil
+        if auto && (!autoRead || book.start == nil || phase != .active || !pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty) { return }
+        busy = true; defer { busy = false }
+        if !auto { tab = 1; reset() }
+        let status = await PHPhotoLibrary.requestAuthorization(for:.readWrite)
+        guard status == .authorized || status == .limited else {
+            autoRead = false; tab = 1; notice = "Photo access unavailable. Use the photo button to choose an image."; return
+        }
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key:"creationDate",ascending:false)]
+        options.fetchLimit = 100
+        let assets = PHAsset.fetchAssets(with:.image,options:options)
+        var found: PHAsset?
+        for index in 0..<assets.count {
+            let asset = assets.object(at:index)
+            if asset.mediaSubtypes.contains(.photoScreenshot) { found = asset; break }
+        }
+        guard let asset = found else { if !auto { notice = "No accessible screenshot. Tap the photo button to choose one." }; return }
+        let age = -(asset.creationDate?.timeIntervalSinceNow ?? -999)
+        let id = asset.localIdentifier
+        if let since {
+            guard let date = asset.creationDate, date >= since.addingTimeInterval(-1), age <= 90, id != seenAsset else { return }
+        }
+        tab = 1
+        if book.offers.contains(where:{ $0.source == id }) { notice = "Already logged. Check Insights → History."; return }
+        let optionsImage = PHImageRequestOptions()
+        optionsImage.deliveryMode = .highQualityFormat; optionsImage.isNetworkAccessAllowed = false
+        let data: Data? = await withCheckedContinuation { continuation in
+            PHImageManager.default().requestImageDataAndOrientation(for:asset, options:optionsImage) { data,_,_,info in
+                if (info?[PHImageResultIsDegradedKey] as? Bool) == true { return }
+                continuation.resume(returning:data)
+            }
+        }
+        guard let data else { notice = "Screenshot unavailable offline. Choose an image manually."; return }
+        let caution = age > 90 || age < -2 ? "Older or undated screenshot." : (id == seenAsset ? "Previously scanned screenshot." : "")
+        seenAsset = id
+        await scan(data,id:id,caution:caution)
+    }
+    func scan(_ data:Data,id:String?,caution:String) async {
+        do {
+            let (fields,weak) = try await Task.detached(priority:.userInitiated) { () -> (OfferFields,Bool) in
+                let request = VNRecognizeTextRequest()
+                request.recognitionLevel = .accurate; request.recognitionLanguages = ["en-US"]
+                request.usesLanguageCorrection = false
+                try VNImageRequestHandler(data:data,options:[:]).perform([request])
+                let rows = (request.results ?? []).compactMap { $0.topCandidates(1).first }
+                let raw = rows.map(\.string).joined(separator:"\n")
+                let weak = rows.contains { $0.confidence < 0.65 && $0.string.contains(where:{ $0.isNumber }) }
+                return (OfferFields.parse(raw),weak)
+            }.value
+            reset(); source = id
+            pay = fields.pay.map { String($0) } ?? ""; km = fields.km.map { String($0) } ?? ""
+            mins = fields.minutes.map { String($0) } ?? ""; drops = fields.count ?? 1
+            review = fields.uncertain || weak || !caution.isEmpty || quote == nil
+            notice = review ? "\(caution) Check the figures before rating this offer." : (mins.isEmpty ? "Travel time estimated · check the figures." : "Screenshot read · check the figures.")
+            if phase == .active { announce() }
+        } catch { notice = "Couldn’t read the screenshot. Type the details below." }
+    }
+}
