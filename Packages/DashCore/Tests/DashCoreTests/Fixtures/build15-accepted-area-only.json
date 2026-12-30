@@ -1,0 +1,18 @@
+{
+  "offers": [
+    {
+      "id": "94462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820220400,
+      "pay": 13.5,
+      "km": 3.0,
+      "minutes": 17,
+      "accepted": true,
+      "completed": true,
+      "venue": "I Love Pizza",
+      "acceptedArea": "Chatswood",
+      "deliveredArea": "Artarmon",
+      "finished": 820221420,
+      "platform": "DoorDash"
+    }
+  ]
+}

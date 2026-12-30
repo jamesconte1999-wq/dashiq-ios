@@ -120,7 +120,7 @@ public struct Offer: Codable, Identifiable, Equatable, Sendable {
         waitMinutes = opt(.waitMinutes) ?? opt(.wait)
         finished = opt(.finished)
         origin = opt(.origin); pickup = opt(.pickup); dropoff = opt(.dropoff)
-        area = opt(.area)
+        area = opt(.area) ?? opt(.acceptedArea)
         dropArea = opt(.dropArea) ?? opt(.deliveredArea)
         source = opt(.source); vehicle = opt(.vehicle)
     }
@@ -194,6 +194,14 @@ public struct Spot: Codable, Identifiable, Equatable, Sendable {
     public var name: String
     public var point: Point
     public init(name: String, point: Point) { self.name = name; self.point = point }
+
+    enum CodingKeys: String, CodingKey { case id, name, point }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decode(String.self, forKey: .name)
+        point = try c.decode(Point.self, forKey: .point)
+    }
 }
 
 /// A pickup location confirmed by being there. Beats any map database.
@@ -219,6 +227,17 @@ public struct RidePass: Codable, Identifiable, Equatable, Sendable {
     public var hours: Int
     public init(start: Date, price: Double, allowance: Int, used: Int, hours: Int) {
         self.start = start; self.price = price; self.allowance = allowance; self.used = used; self.hours = hours
+    }
+
+    enum CodingKeys: String, CodingKey { case id, start, price, allowance, used, hours }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        start = try c.decode(Date.self, forKey: .start)
+        price = try c.decode(Double.self, forKey: .price)
+        allowance = try c.decode(Int.self, forKey: .allowance)
+        used = try c.decode(Int.self, forKey: .used)
+        hours = try c.decode(Int.self, forKey: .hours)
     }
     public var end: Date { start.addingTimeInterval(Double(hours) * 3600) }
     public func active(_ now: Date) -> Bool { start <= now && now < end }

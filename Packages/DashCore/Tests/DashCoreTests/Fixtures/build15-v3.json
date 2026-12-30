@@ -1,0 +1,200 @@
+{
+  "offers": [
+    {
+      "id": "04462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820220400,
+      "pay": 18.4,
+      "km": 4.2,
+      "minutes": 24,
+      "accepted": true,
+      "completed": true,
+      "venue": "Bento House \u00b7 Northside Tea",
+      "area": "Chatswood",
+      "vehicle": "E-bike",
+      "cost": 0.5,
+      "actual": 29,
+      "wait": 6,
+      "finished": 820222140,
+      "count": 2,
+      "source": "s1",
+      "platform": "Uber Eats",
+      "orderCount": 2,
+      "pickupCount": 2,
+      "offeredPay": 17.9,
+      "timeEstimated": false,
+      "seenAt": 820220380,
+      "acceptedArea": "Chatswood",
+      "deliveredArea": "Artarmon"
+    },
+    {
+      "id": "14462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820223400,
+      "pay": 7,
+      "km": 5,
+      "minutes": 25,
+      "accepted": false,
+      "completed": false,
+      "platform": "DoorDash",
+      "area": "Chatswood"
+    },
+    {
+      "id": "24462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820224000,
+      "pay": 11,
+      "km": 3,
+      "minutes": 18,
+      "accepted": true,
+      "completed": false,
+      "timeEstimated": true,
+      "platform": "DoorDash",
+      "venue": "Seven Spices Modern Indian",
+      "area": "Lane Cove",
+      "acceptedArea": "Lane Cove",
+      "vehicle": "E-bike",
+      "source": "s3"
+    },
+    {
+      "id": "34462840-AC25-4FDD-AB04-0D4A64A20AF1",
+      "date": 820225200,
+      "pay": 26.85,
+      "km": 7,
+      "minutes": 74,
+      "accepted": true,
+      "completed": true,
+      "venue": "Woolworths",
+      "area": "Lane Cove",
+      "vehicle": "E-bike",
+      "cost": 0,
+      "actual": 81,
+      "wait": 12,
+      "finished": 820230060,
+      "count": 3,
+      "source": "s4",
+      "platform": "DoorDash",
+      "orderCount": 3,
+      "pickupCount": 1,
+      "offeredPay": 26.85,
+      "timeEstimated": false,
+      "seenAt": 820225140,
+      "acceptedArea": "Lane Cove",
+      "deliveredArea": "Artarmon"
+    },
+    {
+      "broken": true
+    }
+  ],
+  "idle": {
+    "spans": [
+      {
+        "area": "chatswood",
+        "start": 820218600,
+        "end": 820220400
+      },
+      {
+        "area": "nowhere",
+        "start": 820220400,
+        "end": 820220460
+      },
+      {
+        "area": "Lane Cove",
+        "start": 820226400,
+        "end": 820228200
+      }
+    ],
+    "area": "lane cove",
+    "paused": false
+  },
+  "mapPins": [
+    {
+      "id": "34462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "area": "Chatswood",
+      "location": {
+        "lat": -33.797,
+        "lon": 151.181
+      }
+    },
+    {
+      "id": "44462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "area": "Chatswood",
+      "location": {
+        "lat": -33.7955,
+        "lon": 151.184
+      },
+      "merchant": "Bento House"
+    },
+    {
+      "id": "54462840-AC25-4FDD-AB04-0D4A64A20AF2",
+      "area": "Lane Cove",
+      "location": {
+        "lat": -33.81466,
+        "lon": 151.16992
+      }
+    },
+    {
+      "id": "bad-pin",
+      "area": 12
+    }
+  ],
+  "scans": [
+    {
+      "source": "s1",
+      "time": 820220380,
+      "area": "Chatswood",
+      "platform": "Uber Eats"
+    },
+    {
+      "source": "s2",
+      "time": 820219500,
+      "area": "Chatswood",
+      "platform": "DoorDash"
+    },
+    {
+      "source": "s4",
+      "time": 820225140,
+      "area": "Lane Cove",
+      "platform": "DoorDash"
+    },
+    {
+      "source": "bad-scan",
+      "time": "yesterday"
+    }
+  ],
+  "start": 820223000,
+  "sessions": [
+    {
+      "start": 820216800,
+      "end": 820222400
+    },
+    {
+      "start": "bad"
+    }
+  ],
+  "passes": [
+    {
+      "id": "54462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "start": 820213200,
+      "price": 30,
+      "allowance": 200,
+      "used": 40,
+      "hours": 72
+    },
+    {
+      "id": "64462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "price": 10
+    }
+  ],
+  "expenses": [
+    {
+      "date": 820220400,
+      "amount": 4
+    },
+    {
+      "amount": 9
+    }
+  ],
+  "futureField": [
+    1,
+    2,
+    3
+  ]
+}

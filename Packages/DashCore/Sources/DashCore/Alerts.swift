@@ -16,6 +16,17 @@ public struct DriverAlert: Codable, Identifiable, Equatable, Sendable {
         kind = Self.classify(title + "\n" + body)
     }
 
+    enum CodingKeys: String, CodingKey { case id, at, platform, title, body, kind }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        at = try c.decode(Date.self, forKey: .at)
+        platform = try c.decode(Platform.self, forKey: .platform)
+        title = try c.decode(String.self, forKey: .title)
+        body = try c.decode(String.self, forKey: .body)
+        kind = try c.decode(Kind.self, forKey: .kind)
+    }
+
     /// Phone numbers and street addresses are removed before anything is stored.
     static func scrub(_ s: String) -> String {
         String(s.prefix(160))

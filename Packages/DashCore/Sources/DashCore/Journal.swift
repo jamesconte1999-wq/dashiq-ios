@@ -139,6 +139,13 @@ public enum Migration {
         out.sightings = (old.scans ?? []).compactMap(\.value).filter { !logged.contains($0.source) }
             .compactMap { s in place(s.area).map { Sighting(time: s.time, point: $0, platform: s.platform) } }
         out.waits = (old.idle?.spans ?? []).compactMap { s in place(s.area).map { Wait(point: $0, start: s.start, end: s.end) } }
+        // IdleClock keeps the current wait in `since` until the next sync. Import that open span too.
+        let lastMark = (out.offers.map(\.earnedAt) + out.waits.map(\.end) + [old.start, old.idle?.since].compactMap { $0 }).max()
+        if let idle = old.idle, let since = idle.since, let area = idle.area, !area.isEmpty, let point = place(area) {
+            let live = lastMark.map { now.timeIntervalSince($0) < 1800 } ?? false
+            let end = live ? now : (lastMark ?? since)
+            if end > since { out.waits.append(Wait(point: point, start: since, end: end)) }
+        }
         out.shifts = (old.sessions ?? []).compactMap(\.value)
         // A shift left open by the old version is closed at its last recorded activity, not at today's date.
         if let start = old.start {

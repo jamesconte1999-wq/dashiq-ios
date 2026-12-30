@@ -11,7 +11,7 @@ let package = Package(
     targets: [
         .target(name: "DashCore", resources: [.copy("Resources/graph.bin"), .copy("Resources/merchants.tsv"), .copy("Resources/suburbs.tsv")]),
         .target(name: "DashVision", dependencies: ["DashCore"]),
-        .testTarget(name: "DashCoreTests", dependencies: ["DashCore"]),
+        .testTarget(name: "DashCoreTests", dependencies: ["DashCore"], resources: [.copy("Fixtures")]),
         .testTarget(name: "DashVisionTests", dependencies: ["DashVision", "DashCore"], resources: [.copy("Fixtures")]),
     ]
 )
