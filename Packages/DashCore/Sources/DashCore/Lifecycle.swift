@@ -4,7 +4,7 @@ import Foundation
 ///
 /// iOS does not tell DashIQ which button was tapped in another app, so an acceptance is inferred. Strong agreement logs
 /// it with an "automatic" note in the ledger. Anything weaker becomes one short question. Nothing uncertain is logged.
-public struct Lifecycle: Codable, Equatable, Sendable {
+public struct Lifecycle: Equatable, Sendable {
     public enum Question: String, Codable, Sendable { case accepted, completed }
     public enum Action: Equatable, Sendable {
         case accept(UUID, String), decline(UUID, String), expire(UUID)
@@ -23,6 +23,24 @@ public struct Lifecycle: Codable, Equatable, Sendable {
         var why: [String] = []
         var startDistance: Double?
         var asked = false
+        var appeared: [UUID] = []
+
+        enum CodingKeys: String, CodingKey { case offer, merchants, pickup, leftAt, score, why, startDistance, asked, appeared }
+        init(offer: UUID, merchants: [String], pickup: Point?, leftAt: Date, startDistance: Double?) {
+            self.offer = offer; self.merchants = merchants; self.pickup = pickup; self.leftAt = leftAt; self.startDistance = startDistance
+        }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            offer = try c.decode(UUID.self, forKey: .offer)
+            merchants = try c.decodeIfPresent([String].self, forKey: .merchants) ?? []
+            pickup = try c.decodeIfPresent(Point.self, forKey: .pickup)
+            leftAt = try c.decode(Date.self, forKey: .leftAt)
+            score = try c.decodeIfPresent(Double.self, forKey: .score) ?? 0
+            why = try c.decodeIfPresent([String].self, forKey: .why) ?? []
+            startDistance = try c.decodeIfPresent(Double.self, forKey: .startDistance)
+            asked = try c.decodeIfPresent(Bool.self, forKey: .asked) ?? false
+            appeared = try c.decodeIfPresent([UUID].self, forKey: .appeared) ?? []
+        }
     }
     struct Trip: Codable, Equatable, Sendable {
         var offer: UUID
@@ -36,12 +54,34 @@ public struct Lifecycle: Codable, Equatable, Sendable {
         var doubtSince: Date?
         var completions = 0
         var asked = false
+        var completionEmitted = false
+
+        enum CodingKeys: String, CodingKey { case offer, pickup, dropoff, pay, drops, stage, since, dwell, doubtSince, completions, asked, completionEmitted }
+        init(offer: UUID, pickup: Point?, dropoff: Point?, pay: Double, drops: Int, since: Date) {
+            self.offer = offer; self.pickup = pickup; self.dropoff = dropoff; self.pay = pay; self.drops = drops; self.since = since
+        }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            offer = try c.decode(UUID.self, forKey: .offer)
+            pickup = try c.decodeIfPresent(Point.self, forKey: .pickup)
+            dropoff = try c.decodeIfPresent(Point.self, forKey: .dropoff)
+            pay = try c.decode(Double.self, forKey: .pay)
+            drops = try c.decodeIfPresent(Int.self, forKey: .drops) ?? 1
+            stage = try c.decodeIfPresent(Stage.self, forKey: .stage) ?? .toPickup
+            since = try c.decode(Date.self, forKey: .since)
+            dwell = try c.decodeIfPresent(Date.self, forKey: .dwell)
+            doubtSince = try c.decodeIfPresent(Date.self, forKey: .doubtSince)
+            completions = try c.decodeIfPresent(Int.self, forKey: .completions) ?? 0
+            asked = try c.decodeIfPresent(Bool.self, forKey: .asked) ?? false
+            completionEmitted = try c.decodeIfPresent(Bool.self, forKey: .completionEmitted) ?? false
+        }
     }
 
     var pending: Pending?
     var trip: Trip?
     struct Repeat: Codable, Equatable, Sendable { var stage: Stage; var count: Int }
     var repeats: Repeat?
+    var expired: [UUID] = []
     public init() {}
 
     public var stage: Stage { trip?.stage ?? .waiting }
@@ -62,8 +102,16 @@ public struct Lifecycle: Codable, Equatable, Sendable {
     // MARK: Evidence
 
     public mutating func offerLeft(_ offer: Offer, ending: OfferTracker.Ending, me: Point?, at now: Date) -> [Action] {
-        guard trip == nil else { return [] }
-        if ending == .expired { pending = nil; return [.expire(offer.id)] }
+        guard trip == nil, offer.status == .seen else { return [] }
+        if ending == .expired {
+            if expired.contains(offer.id) { return [] }
+            expired.append(offer.id)
+            if pending?.offer == offer.id { pending = nil }
+            return [.expire(offer.id)]
+        }
+        // A duplicate leave keeps the evidence already gathered. A later offer must not steal this ID.
+        if pending != nil { return [] }
+        repeats = nil
         pending = Pending(offer: offer.id, merchants: offer.merchants, pickup: offer.pickup, leftAt: now,
                           startDistance: me.flatMap { m in offer.pickup.map { m.km(to: $0) } })
         return []
@@ -71,7 +119,17 @@ public struct Lifecycle: Codable, Equatable, Sendable {
 
     /// A newer offer while the last one is unresolved usually means the last one was declined.
     public mutating func offerAppeared(at now: Date) -> [Action] {
+        appeared(nil, at: now)
+    }
+    public mutating func offerAppeared(_ id: UUID, at now: Date) -> [Action] {
+        appeared(id, at: now)
+    }
+    private mutating func appeared(_ id: UUID?, at now: Date) -> [Action] {
         guard var p = pending else { return [] }
+        if let id {
+            guard id != p.offer, !p.appeared.contains(id) else { return [] }
+            p.appeared.append(id)
+        }
         p.score -= 1.5; p.why.append("another offer arrived")
         pending = p
         return resolve(now)
@@ -98,11 +156,12 @@ public struct Lifecycle: Codable, Equatable, Sendable {
         case .completed:
             // With several drops the same screen appears after each one.
             if repeats!.count == 1 { t.completions += 1 }
-            trip = t
-            if t.completions >= t.drops, steady || reading.amount != nil {
+            if !t.completionEmitted, t.completions >= t.drops, steady || reading.amount != nil {
                 let plausible = reading.amount.flatMap { $0 >= t.pay * 0.7 && $0 <= t.pay * 4 ? $0 : nil }
+                t.completionEmitted = true
                 out.append(.complete(plausible, plausible == nil ? "completion screen shown" : "completion screen shows \(Format.money(plausible!))"))
             }
+            trip = t
         case .waiting where steady && (t.stage == .toDropoff || t.stage == .atDropoff):
             if !t.asked { t.asked = true; trip = t; out.append(.ask(.completed)) }
         case .atPickup, .toDropoff, .atDropoff:
@@ -167,5 +226,23 @@ public struct Lifecycle: Codable, Equatable, Sendable {
         if age > 600 { pending = nil; return [] }
         if age > (p.score > 0 ? 12 : 30), !p.asked { p.asked = true; pending = p; return [.ask(.accepted)] }
         return []
+    }
+}
+
+extension Lifecycle: Codable {
+    enum CodingKeys: String, CodingKey { case pending, trip, repeats, expired }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        pending = try c.decodeIfPresent(Pending.self, forKey: .pending)
+        trip = try c.decodeIfPresent(Trip.self, forKey: .trip)
+        repeats = try c.decodeIfPresent(Repeat.self, forKey: .repeats)
+        expired = try c.decodeIfPresent([UUID].self, forKey: .expired) ?? []
+    }
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(pending, forKey: .pending)
+        try c.encodeIfPresent(trip, forKey: .trip)
+        try c.encodeIfPresent(repeats, forKey: .repeats)
+        try c.encode(expired, forKey: .expired)
     }
 }

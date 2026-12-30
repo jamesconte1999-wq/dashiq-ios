@@ -161,15 +161,39 @@ public struct Shift: Codable, Equatable, Identifiable, Sendable {
         breaks = try c.decodeIfPresent([DateInterval].self, forKey: .breaks) ?? []
         pausedSince = try c.decodeIfPresent(Date.self, forKey: .pausedSince)
     }
-    /// Time online, excluding breaks.
+    /// Time online, excluding breaks. Overlapping pauses are counted once.
     public func seconds(in period: DateInterval, now: Date) -> Double {
         let from = max(start, period.start), to = min(end ?? now, period.end)
         guard to > from else { return 0 }
         let window = DateInterval(start: from, end: to)
         var pauses = breaks
         if let pausedSince, now > pausedSince { pauses.append(DateInterval(start: pausedSince, end: now)) }
-        return window.duration - pauses.reduce(0) { $0 + ($1.intersection(with: window)?.duration ?? 0) }
+        return max(0, window.duration - unionDuration(pauses, in: window))
     }
+}
+
+/// Length of the union of `spans` inside `window`. Touching or overlapping spans count once.
+func unionDuration(_ spans: [DateInterval], in window: DateInterval) -> Double {
+    let clipped = spans.compactMap { span -> DateInterval? in
+        guard span.end > span.start else { return nil }
+        return span.intersection(with: window)
+    }.filter { $0.duration > 0 }.sorted { $0.start < $1.start }
+    var total = 0.0
+    var current: DateInterval?
+    for span in clipped {
+        if let held = current {
+            if span.start <= held.end {
+                current = DateInterval(start: held.start, end: max(held.end, span.end))
+            } else {
+                total += held.duration
+                current = span
+            }
+        } else {
+            current = span
+        }
+    }
+    if let held = current { total += held.duration }
+    return total
 }
 
 /// Waiting time at one place. The quiet minutes are as informative as the offers.
