@@ -68,11 +68,7 @@ struct TopStrip: View {
                     }.accessibilityElement(children: .combine)
                 }
                 Button(action: openWeather) {
-                    VStack(spacing: 2) {
-                        Image(systemName: model.weather.sky?.symbol ?? "cloud").symbolRenderingMode(.multicolor).font(.title3)
-                        Text(model.weather.sky.map { "\(Int($0.temperature.rounded()))°" } ?? "–").font(.figure(15, .bold)).foregroundStyle(Ink.text)
-                    }.frame(width: 48, height: 48)
-                    .overlay(alignment: .topTrailing) { if !(model.weather.sky?.notices(Date()).isEmpty ?? true) { Circle().fill(Ink.amber).frame(width: 9, height: 9) } }
+                    weatherBadge
                 }.buttonStyle(Press()).accessibilityLabel("Weather")
             }
             .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 9)
@@ -80,6 +76,14 @@ struct TopStrip: View {
         }
     }
     private var dot: Color { !model.onShift ? Ink.soft : model.isPaused ? Ink.amber : model.capture.isLive ? Ink.lime : Ink.red }
+    private var weatherBadge: some View {
+        let sky = SkyUse.usable(model.weather.sky, enabled: model.preferences.weather, now: Date())
+        return VStack(spacing: 2) {
+            Image(systemName: sky?.symbol ?? "cloud").symbolRenderingMode(.multicolor).font(.title3)
+            Text(sky.map { "\(Int($0.temperature.rounded()))°" } ?? "–").font(.figure(15, .bold)).foregroundStyle(Ink.text)
+        }.frame(width: 48, height: 48)
+        .overlay(alignment: .topTrailing) { if !(sky?.notices(Date()).isEmpty ?? true) { Circle().fill(Ink.amber).frame(width: 9, height: 9) } }
+    }
     private func status(_ s: Summary?) -> String {
         guard model.onShift, let s else { return "Off shift" }
         if model.isPaused { return "On a break" }
