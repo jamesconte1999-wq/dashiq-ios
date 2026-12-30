@@ -30,7 +30,8 @@ extension Dashboard {
             if planner.heading { ridePanel }
             TimelineView(.periodic(from:.now,by:30)) { context in
                 ShiftMap(book:$book,area:$area,speed:bikeSpeed,
-                         extra:extraDistance,now:context.date,occupied:!pending.isEmpty)
+                         extra:extraDistance,now:context.date,occupied:!pending.isEmpty,
+                         livePoint:locator.recentPoint,homePoint:planner.home,headingHome:planner.heading)
             }
             if !planner.heading { ridePanel }
             if layout != .shift {

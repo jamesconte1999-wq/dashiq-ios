@@ -2,7 +2,7 @@ import SwiftUI
 import MapKit
 
 enum HeatLayer:String,CaseIterable {
-    case offers = "Offers", earnings = "Earnings", pickups = "Pickups"
+    case offers = "Demand", earnings = "Net/trip h", pickups = "Pickups"
 }
 
 struct ShiftMap:View {
@@ -12,6 +12,10 @@ struct ShiftMap:View {
     let extra:Double
     let now:Date
     let occupied:Bool
+    let livePoint:Point?
+    let homePoint:Point?
+    let headingHome:Bool
+    @State private var expanded = false
     @State private var layer = HeatLayer.offers
     @State private var camera = Point.chatswood.camera
     @State private var center = Point.chatswood
@@ -39,7 +43,7 @@ struct ShiftMap:View {
         }
         return Tile {
             HStack {
-                Label("Shift map",systemImage:"map.fill").font(.headline)
+                Label("Smart map",systemImage:"map.fill").font(.headline)
                 Spacer()
                 Menu {
                     ForEach(zones) { pin in
@@ -53,9 +57,12 @@ struct ShiftMap:View {
             Picker("Layer",selection:$layer) {
                 ForEach(HeatLayer.allCases,id:\.self) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
+            if layer == .offers { timeControls }
             heatMap(data)
             HStack {
-                Button { location.locate() } label: { Label("Locate",systemImage:"location.fill") }
+                Button { if let p = livePoint { move(p) } else { location.locate() } } label: { Label("Locate",systemImage:"location.fill") }
+                Spacer()
+                Button { expanded.toggle() } label: { Image(systemName:expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") }.accessibilityLabel(expanded ? "Collapse map" : "Expand map")
                 Spacer()
                 Button { adding = true } label: { Label(layer == .pickups ? "Pin pickup" : "Pin area",systemImage:"plus.circle.fill") }
             }.frame(minHeight:36).font(.subheadline.bold())
@@ -63,9 +70,10 @@ struct ShiftMap:View {
             if layer == .pickups {
                 Text("Pin confirmed restaurants at the crosshair. Markers show your recorded trips.").font(.caption)
             } else {
-                Text("12 weeks · brighter circles show more \(layer == .offers ? "recorded offers" : "completed trip net"), by waiting area.").font(.caption).foregroundStyle(.secondary)
+                Text(layer == .offers ? "Personal offers per waiting hour · selected time slot · grey = learning. Not live platform demand." : "Net per completed trip hour · last 12 weeks · grey = fewer than 3 trips. Before fixed fees; excludes idle time.").font(.caption).foregroundStyle(.secondary)
             }
             if current == nil { Text("Pin your current area to include it in the map.").font(.footnote).foregroundStyle(cautionTone) }
+            if layer == .offers { zoneRank(data) }
             idlePanel(data)
             if let pin = selected,let model = data[AreaPin.key(pin.area)] {
                 Divider()
@@ -111,9 +119,63 @@ struct ShiftMap:View {
         book.mapPins = values; book.save()
         if pin.merchant == nil { activate(pin) } else { selection = pin.id; move(pin.location) }
     }
-    func magnitude(_ pin:AreaPin,_ data:[String:LocalDemand]) -> Double {
-        guard let stats = data[AreaPin.key(pin.area)]?.stats else { return 0 }
-        return layer == .offers ? Double(stats.offerCount) : max(0,stats.net)
+    func metric(_ pin:AreaPin,_ data:[String:LocalDemand]) -> Double? {
+        guard let model = data[AreaPin.key(pin.area)] else { return nil }
+        if layer == .offers { return model.prediction(date).rate }
+        guard model.stats.completed.count >= 3 else { return nil }
+        return model.stats.hourly
+    }
+    func magnitude(_ pin:AreaPin,_ data:[String:LocalDemand]) -> Double { max(0,metric(pin,data) ?? 0) }
+
+    var timeControls: some View {
+        HStack {
+            eyebrow("Demand window")
+            Spacer()
+            Menu {
+                ForEach(0..<7,id:\.self) { d in
+                    let option = Calendar.current.date(byAdding:.day,value:d,to:now) ?? now
+                    Button(option.formatted(.dateTime.weekday(.wide))) { dayOffset = d }
+                }
+            } label: { Text(date.formatted(.dateTime.weekday(.abbreviated))) }
+            Menu {
+                Button("Current time") { dayOffset = 0; hourOffset = -1 }
+                ForEach(0..<12,id:\.self) { h in Button("\(h*2)–\(h*2+2)h") { hourOffset = h*2 } }
+            } label: { Text("\(LocalDemand.slot(date,.current).hour):00–\(LocalDemand.slot(date,.current).hour+2):00") }
+        }.font(.subheadline.bold())
+    }
+
+    @ViewBuilder func zoneRank(_ data:[String:LocalDemand]) -> some View {
+        let origin = livePoint ?? current?.location
+        let ranked = zones.filter { metric($0,data) != nil }.sorted { magnitude($0,data) > magnitude($1,data) }
+        if ranked.isEmpty {
+            Label("Learning your local demand",systemImage:"chart.line.uptrend.xyaxis").font(.subheadline.bold())
+            Text("Keep Smart location enabled and log shifts. Each time slot needs at least 30 waiting minutes across two dates. No invented hotspots.").font(.caption).foregroundStyle(.secondary)
+        } else {
+            Text("Best observed demand · selected window").font(.subheadline.bold())
+            ForEach(Array(ranked.prefix(3))) { pin in
+                if let slot = data[AreaPin.key(pin.area)]?.prediction(date),let rate = slot.rate {
+                    Button { selection = pin.id; move(pin.location) } label: {
+                        HStack {
+                            VStack(alignment:.leading,spacing:3) {
+                                Text(pin.area).font(.subheadline.bold())
+                                Text("\(slot.observations) offers · \(Int(slot.minutes)) waiting min · \(slot.days.count) dates").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            VStack(alignment:.trailing,spacing:3) {
+                                Text("\(fmt(rate))/h").font(.subheadline.bold()).foregroundStyle(lime)
+                                if let origin {
+                                    Text("~\(Int(ceil(origin.km(to:pin.location)*(1+max(0,extra))*60/max(1,speed)))) min ride").font(.caption).foregroundStyle(.secondary)
+                                }
+                                if headingHome, let homePoint {
+                                    Text("~\(Int(ceil(pin.location.km(to:homePoint)*(1+max(0,extra))*60/max(1,speed)))) min home").font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }.frame(minHeight:44)
+                    }.buttonStyle(.plain)
+                }
+            }
+            Text("Ride times use direct distance with your cycling allowance, not measured routes.").font(.caption).foregroundStyle(.secondary)
+        }
     }
     func heatMap(_ data:[String:LocalDemand]) -> some View {
         let top = max(1,zones.map { magnitude($0,data) }.max() ?? 0)
@@ -128,9 +190,9 @@ struct ShiftMap:View {
                     }
                     Annotation(pin.area,coordinate:pin.location.coordinate) {
                         Button { selection = pin.id } label: {
-                            Text(layer == .offers ? "\(Int(magnitude(pin,data)))" : money(data[AreaPin.key(pin.area)]?.stats.net ?? 0))
+                            Text(metric(pin,data).map { layer == .offers ? "\(fmt($0))/h" : money($0)+"/h" } ?? "Learning")
                                 .font(.caption.bold().monospacedDigit()).foregroundStyle(Color.white)
-                                .padding(8).background(pin.id == selected?.id ? Color.indigo : Color.black,in:Capsule())
+                                .padding(8).background(pin.id == selected?.id ? Color.indigo : metric(pin,data) == nil ? Color.gray : Color.black,in:Capsule())
                         }.buttonStyle(.plain).accessibilityLabel(pin.area)
                     }
                 }
@@ -144,8 +206,13 @@ struct ShiftMap:View {
                     }
                 }
             }
-            if let here = location.point {
-                Annotation("Last fix",coordinate:here.coordinate) {
+            if let homePoint, headingHome {
+                Annotation("Home",coordinate:homePoint.coordinate) {
+                    Image(systemName:"house.fill").foregroundStyle(.white).padding(9).background(Color.indigo,in:Circle())
+                }
+            }
+            if let here = livePoint ?? location.point {
+                Annotation(livePoint == nil ? "Last fix" : "Recent GPS",coordinate:here.coordinate) {
                     Circle().fill(.blue).frame(width:15,height:15).overlay(Circle().stroke(.white,lineWidth:2))
                 }
             }
@@ -153,7 +220,7 @@ struct ShiftMap:View {
         .mapStyle(.standard(elevation:.flat,pointsOfInterest:.excludingAll))
         .onMapCameraChange(frequency:.onEnd) { context in center = .from(context.region.center) }
         .overlay { Image(systemName:"plus").foregroundStyle(.primary).padding(4).background(.thinMaterial,in:Circle()).allowsHitTesting(false) }
-        .frame(height:245).clipShape(RoundedRectangle(cornerRadius:18))
+        .frame(height:expanded ? 440 : 320).clipShape(RoundedRectangle(cornerRadius:18))
     }
 
     @ViewBuilder func idlePanel(_ data:[String:LocalDemand]) -> some View {
@@ -228,20 +295,8 @@ struct ShiftMap:View {
 
     @ViewBuilder func prediction(_ model:LocalDemand) -> some View {
         let slot = model.prediction(date)
-        HStack {
-            eyebrow("Personal demand")
-            Spacer()
-            Menu {
-                ForEach(0..<7,id:\.self) { d in
-                    let option = Calendar.current.date(byAdding:.day,value:d,to:now) ?? now
-                    Button(option.formatted(.dateTime.weekday(.wide))) { dayOffset = d }
-                }
-            } label: { Text(date.formatted(.dateTime.weekday(.abbreviated))) }
-            Menu {
-                Button("Current time") { dayOffset = 0; hourOffset = -1 }
-                ForEach(0..<12,id:\.self) { h in Button("\(h*2)–\(h*2+2)h") { hourOffset = h*2 } }
-            } label: { Text("\(slot.hour)–\(slot.hour+2)h") }
-        }.font(.subheadline.bold())
+        eyebrow("Personal demand · \(slot.hour)–\(slot.hour+2)h")
+        if layer != .offers { timeControls }
         if let pace = slot.rate {
             Text("~\(fmt(pace)) recorded offers per waiting hour").font(.headline).foregroundStyle(lime)
         } else {
