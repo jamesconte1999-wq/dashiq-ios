@@ -177,7 +177,9 @@ public struct Wait: Codable, Equatable, Sendable {
     public var point: Point
     public var start: Date
     public var end: Date
-    public init(point: Point, start: Date, end: Date) { self.point = point; self.start = start; self.end = end }
+    /// False when nothing could have recorded an offer. That time is idle, but it says nothing about demand.
+    public var watched: Bool?
+    public init(point: Point, start: Date, end: Date, watched: Bool? = nil) { self.point = point; self.start = start; self.end = end; self.watched = watched }
 }
 
 public struct Sighting: Codable, Equatable, Sendable {

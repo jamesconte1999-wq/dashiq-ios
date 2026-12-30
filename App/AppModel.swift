@@ -129,6 +129,8 @@ enum MapLayer: String, CaseIterable, Identifiable {
         guard trip == nil, let a = ready.last, let b = ready.dropLast().last(where: { $0.offer.platform != a.offer.platform && $0.offer.expires.map { $0 > Date() } ?? true }) else { return nil }
         return Decision.compare((a.offer, a.picture!.assessment), (b.offer, b.picture!.assessment))
     }
+    /// An offer that arrived during a delivery. Usually an add-on from the same app.
+    var addOn: LiveCard? { trip == nil ? nil : cards.last { c in c.offer.addOn && c.gone.map { Date().timeIntervalSince($0) < 180 } ?? true } }
     var pendingOffer: Offer? { lifecycle.pendingOffer.flatMap { id in journal.offers.first { $0.id == id } } }
     var activePass: RidePass? { journal.passes.last { $0.active(Date()) } }
 
@@ -229,6 +231,8 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
 
     private func record(_ live: LiveOffer, _ picture: Analyst.Picture) {
+        // An add-on is an increment, not an offer in its own right. It would distort every average.
+        guard !live.addOn else { return }
         let fresh = analyst.record(live, picture: picture, me: me, preferences: preferences)
         if let i = journal.offers.firstIndex(where: { $0.id == live.id }) {
             // Later frames may improve the reading, but never after a decision has been recorded.
@@ -350,6 +354,13 @@ enum MapLayer: String, CaseIterable, Identifiable {
         Haptics.verdict(.good)
         changed(); configureServices(); replan()
     }
+    func include(_ card: LiveCard) {
+        remember("Add-on included")
+        guard journal.extendTrip(with: card.offer, at: Date()), let trip else { undo = nil; return }
+        lifecycle.extended(trip)
+        cards.removeAll { $0.id == card.id }
+        Haptics.tap(); changed(); replan()
+    }
     func cancelTrip() {
         guard let i = journal.offers.lastIndex(where: { $0.isActive }) else { return }
         remember("Trip cancelled")
@@ -425,6 +436,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
         journal.alerts.append(a)
         journal.tidy(Date())
         if a.kind == .offer || a.kind == .other { capture.expect(platform); lastOfferActivity = Date() }
+        if a.kind == .offer, onShift, trip == nil, let me { journal.sightings.append(Sighting(time: a.at, point: Cell(me).centre, platform: platform)) }
         persist()
         return AlertAdvice.shouldOpenDriver(a, onShift: onShift && !isPaused, busy: trip != nil)
     }
@@ -439,6 +451,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
         switch phase {
         case .active:
             capture.setInFront(true)
+            if !isDemo, !capture.isLive, journal.closeForgottenShift(Date()) { notice = "Your last shift was still running, so it was ended at your last activity."; changed() }
             configureServices()
             Task { if preferences.weather, !isDemo { await weather.refresh(me ?? preferences.base ?? .chatswood) } }
             replan()
@@ -475,10 +488,11 @@ enum MapLayer: String, CaseIterable, Identifiable {
     private func noteWaiting() {
         guard !isDemo, onShift, !isPaused, trip == nil, let me else { return }
         let now = Date(), spot = Cell(me).centre
-        if let i = journal.waits.indices.last, journal.waits[i].point == spot, now.timeIntervalSince(journal.waits[i].end) < 1200, journal.waits[i].start >= (waitingSince ?? .distantPast).addingTimeInterval(-1) {
+        let watched = capture.isLive || journal.alerts.contains { now.timeIntervalSince($0.at) < 7 * 86400 }
+        if let i = journal.waits.indices.last, journal.waits[i].point == spot, journal.waits[i].watched == watched, now.timeIntervalSince(journal.waits[i].end) < 1200, journal.waits[i].start >= (waitingSince ?? .distantPast).addingTimeInterval(-1) {
             guard now.timeIntervalSince(journal.waits[i].end) >= 4 else { return }
             journal.waits[i].end = now
-        } else { journal.waits.append(Wait(point: spot, start: now, end: now.addingTimeInterval(1))) }
+        } else { journal.waits.append(Wait(point: spot, start: now, end: now.addingTimeInterval(1), watched: watched)) }
         persist()
     }
 

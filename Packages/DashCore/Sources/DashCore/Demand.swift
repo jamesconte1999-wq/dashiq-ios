@@ -63,7 +63,7 @@ public struct Demand: Sendable {
         self.signals = signals.filter { now.timeIntervalSince($0.at) < 5400 }
         let from = now.addingTimeInterval(-84 * 86400), cal = Self.sydney
         var pieces: [Slice] = []
-        for w in journal.waits where w.end > from && w.start < now {
+        for w in journal.waits where w.watched != false && w.end > from && w.start < now {
             var t = max(w.start, from)
             let end = min(w.end, now)
             while t < end {
@@ -73,11 +73,14 @@ public struct Demand: Sendable {
                 t = stop
             }
         }
-        func waiting(_ d: Date) -> Bool { journal.waits.contains { $0.start.addingTimeInterval(-5) <= d && d <= $0.end.addingTimeInterval(5) } }
+        func waiting(_ d: Date) -> Bool { journal.waits.contains { $0.watched != false && $0.start.addingTimeInterval(-5) <= d && d <= $0.end.addingTimeInterval(5) } }
         func event(_ p: Point, _ d: Date) -> Event { Event(point: p, hour: Self.hour(d), weekday: cal.component(.weekday, from: d), age: now.timeIntervalSince(d) / 86400) }
         // Only offers that arrived while waiting count. Add-ons during a trip say nothing about waiting.
         let marks = journal.offers.compactMap { o in o.origin.flatMap { p in o.date > from && o.date <= now && waiting(o.date) ? event(p, o.date) : nil } }
-            + journal.sightings.filter { $0.time > from && $0.time <= now && waiting($0.time) }.map { event($0.point, $0.time) }
+            // A notification and the card it announced are one offer.
+            + journal.sightings.filter { s in
+                s.time > from && s.time <= now && waiting(s.time) && !journal.offers.contains { $0.platform == s.platform && abs($0.date.timeIntervalSince(s.time)) < 120 }
+            }.map { event($0.point, $0.time) }
         slices = pieces; events = marks
         let total = pieces.reduce(0) { $0 + $1.hours }
         base = (Double(marks.count) + 3 * 1.5) / (total + 1.5)

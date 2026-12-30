@@ -55,6 +55,7 @@ public struct Lifecycle: Codable, Equatable, Sendable {
         trip = Trip(offer: offer.id, pickup: offer.pickup, dropoff: offer.dropoff, pay: offer.offered, drops: offer.drops, since: now)
     }
     public mutating func move(to stage: Stage, at now: Date) { trip?.stage = stage; trip?.since = now; trip?.dwell = nil; trip?.asked = false }
+    public mutating func extended(_ offer: Offer) { trip?.drops = offer.drops; trip?.pay = offer.offered; trip?.dropoff = nil; trip?.asked = false }
     public mutating func finished() { trip = nil; pending = nil }
     public mutating func dismissed() { pending = nil }
 

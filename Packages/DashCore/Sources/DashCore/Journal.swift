@@ -64,6 +64,28 @@ public struct Journal: Codable, Equatable, Sendable {
             .map { ResolvedPlace(name: $0.0.name, point: $0.0.point, source: .learned, score: $0.1) }
     }
 
+    /// Ends a shift that was left running, at the last moment anything happened in it.
+    public mutating func closeForgottenShift(_ now: Date, after hours: Double = 3) -> Bool {
+        guard let i = shifts.indices.last, shifts[i].end == nil, active == nil else { return false }
+        let start = shifts[i].start
+        let last = ([start, shifts[i].pausedSince, waits.last?.end, alerts.last?.at] + offers.suffix(20).map { $0.finished ?? $0.date }).compactMap { $0 }.filter { $0 >= start && $0 <= now }.max() ?? start
+        guard now.timeIntervalSince(last) > hours * 3600 else { return false }
+        if let since = shifts[i].pausedSince { shifts[i].breaks.append(DateInterval(start: since, end: max(since, last))); shifts[i].pausedSince = nil }
+        shifts[i].end = last
+        return true
+    }
+
+    /// Folds an accepted add-on into the running trip, so one engagement stays one ledger entry.
+    public mutating func extendTrip(with add: LiveOffer, at now: Date) -> Bool {
+        guard let i = offers.lastIndex(where: { $0.isActive }) else { return false }
+        offers[i].offered += add.pay; offers[i].pay += add.pay; offers[i].km += add.km
+        offers[i].minutes += add.minutes ?? 0; offers[i].drops += max(1, add.drops)
+        for m in add.merchants where !offers[i].merchants.contains(where: { Names.similarity($0, m) > 0.85 }) { offers[i].merchants.append(m); offers[i].pickups = (offers[i].pickups ?? 1) + 1 }
+        offers[i].dropoff = nil; offers[i].dropArea = nil
+        offers[i].log("Add-on of \(Format.money(add.pay)) included", at: now)
+        return true
+    }
+
     /// Drops detail that no model uses any more. Earnings are never removed.
     public mutating func tidy(_ now: Date) {
         let limit = now.addingTimeInterval(-200 * 86400)

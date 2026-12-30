@@ -268,6 +268,13 @@ struct TripCard: View {
                     Spacer()
                     if let start = trip.milestones.accepted { Text(start, style: .timer).font(.figure(20, .bold)).foregroundStyle(Ink.text).multilineTextAlignment(.trailing).frame(width: 84, alignment: .trailing) }
                 }
+                if let extra = model.addOn {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) { Text("Add-on \(Format.money(extra.offer.pay))").font(.headline).foregroundStyle(Ink.text); Text("\(Format.km(extra.offer.km)) more. Did you accept it?").font(.subheadline).foregroundStyle(Ink.soft) }
+                        Spacer()
+                        Button("Include") { model.include(extra) }.font(.headline).foregroundStyle(Ink.onLime).padding(.horizontal, 18).frame(minHeight: 48).background(Ink.lime, in: .capsule)
+                    }.padding(12).background(Ink.raised, in: .rect(cornerRadius: 18))
+                }
                 if model.question == .completed { Text("It looks like you have finished. Is it delivered?").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.amber) }
                 next(stage)
                 HStack(spacing: 10) {

@@ -59,6 +59,27 @@ import Testing
         #expect(s.seconds(in: DateInterval(start: at("2026-12-30 00:00"), duration: 86400), now: at("2026-12-30 20:00")) == 95 * 60)
         #expect(s.seconds(in: DateInterval(start: at("2026-12-30 18:40"), end: at("2026-12-30 19:00")), now: at("2026-12-30 20:00")) == 15 * 60)
     }
+    @Test func forgottenShiftEndsAtLastActivity() {
+        var j = Journal()
+        j.shifts = [Shift(start: at("2026-12-30 12:00"))]
+        j.waits = [Wait(point: .chatswood, start: at("2026-12-30 12:00"), end: at("2026-12-30 13:10"))]
+        let early = j.closeForgottenShift(at("2026-12-30 14:00"))
+        #expect(!early && j.shift != nil)
+        let late = j.closeForgottenShift(at("2026-12-30 20:00"))
+        #expect(late && j.shifts[0].end == at("2026-12-30 13:10"))
+        j.shifts = [Shift(start: at("2026-12-30 12:00"))]
+        var o = done(10, 20, at: at("2026-12-30 13:00")); o.status = .accepted; j.offers = [o]
+        let busy = j.closeForgottenShift(at("2026-12-30 20:00"))
+        #expect(!busy, "never closes over an open delivery")
+    }
+    @Test func addOnExtendsTheTrip() {
+        var j = Journal(), o = done(12, 20, at: now), add = LiveOffer()
+        let none = j.extendTrip(with: add, at: now)
+        o.status = .accepted; j.offers = [o]
+        add.pay = 4; add.km = 1.2; add.minutes = 6; add.merchants = ["Friendly Grocer"]; add.addOn = true
+        let ok = j.extendTrip(with: add, at: now)
+        #expect(!none && ok && j.offers.count == 1 && j.offers[0].pay == 16 && j.offers[0].drops == 2 && j.offers[0].minutes == 26 && j.offers[0].merchants.count == 2)
+    }
     @Test func summaryCountsFixedCostsOnce() {
         var j = Journal()
         var s = Shift(start: at("2026-12-30 18:00")); s.end = at("2026-12-30 20:00")

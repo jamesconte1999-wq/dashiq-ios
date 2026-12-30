@@ -119,6 +119,20 @@ let lane = Point(lat: -33.8155, lon: 151.1665)
         for k in 0..<20 { j.offers.append(done(13, 20, at: now.addingTimeInterval(-7 * 86400 + Double(k) * 60 + 7200))) }
         #expect(abs(Demand(j, now: now).rate(at: .chatswood, on: now).mean - before) < 0.01)
     }
+    @Test func blindWaitingTeachesNothing() {
+        var j = history()
+        let before = Demand(j, now: now).rate(at: .chatswood, on: now).mean
+        j.waits.append(Wait(point: .chatswood, start: now.addingTimeInterval(-7 * 86400 + 4000), end: now.addingTimeInterval(-7 * 86400 + 11000), watched: false))
+        #expect(Demand(j, now: now).rate(at: .chatswood, on: now).mean == before, "screen reading was off, so silence is not evidence")
+    }
+    @Test func notificationAndCardAreOneOffer() {
+        var j = history()
+        let before = Demand(j, now: now).rate(at: .chatswood, on: now).mean, o = j.offers[0]
+        j.sightings.append(Sighting(time: o.date.addingTimeInterval(-15), point: .chatswood, platform: o.platform))
+        #expect(Demand(j, now: now).rate(at: .chatswood, on: now).mean == before)
+        j.sightings.append(Sighting(time: o.date.addingTimeInterval(-15), point: .chatswood, platform: .uber))
+        #expect(Demand(j, now: now).rate(at: .chatswood, on: now).mean > before)
+    }
     @Test func platformSignalFades() {
         let place = Gazetteer.bundled.suburbs.first { $0.name == "Chatswood" }!
         func rate(_ age: Double) -> Double { Demand(history(), now: now, signals: [.init(place: place, level: .veryBusy, extra: nil, at: now.addingTimeInterval(-age))]).rate(at: place.point, on: now).mean }
