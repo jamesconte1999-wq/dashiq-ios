@@ -66,7 +66,7 @@ import Testing
         p.heat = .warm
         #expect(p.pace == 1.5)
         #expect(p.gap(moved: false, button: false, undecided: false, tracking: false, expecting: false) == 1.5)
-        #expect(p.gap(moved: false, button: true, undecided: false, tracking: false, expecting: false) == 0.45)
+        #expect(abs(p.gap(moved: false, button: true, undecided: false, tracking: false, expecting: false) - 0.45) < 0.000_001)
         p.heat = .normal
         p.lowPower = true
         #expect(p.pace == 1.5)
@@ -83,7 +83,7 @@ import Testing
         p.heat = .hot
         #expect(p.pace == 2.5)
         #expect(p.gap(moved: false, button: false, undecided: false, tracking: false, expecting: false) == 2.5)
-        #expect(p.gap(moved: true, button: false, undecided: false, tracking: false, expecting: false) == 1.125)
+        #expect(abs(p.gap(moved: true, button: false, undecided: false, tracking: false, expecting: false) - 1.125) < 0.000_001)
         let start = p.shouldRead(at: 0, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false)
         let tooSoon = p.shouldRead(at: 2.4, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false)
         let ready = p.shouldRead(at: 2.5, fingerprint: quiet, button: false, undecided: false, tracking: false, expecting: false)
