@@ -104,6 +104,39 @@ public enum OfferReader {
         return gazetteer.suburbs.contains { $0.name.lowercased() == t }
     }
 
+    /// Duplicate OCR of one control stays one button. Two distinct Accept/Match controls are a list.
+    static func sameAction(_ a: TextBox, _ b: TextBox) -> Bool {
+        abs(a.box.midY - b.box.midY) <= 0.03 && abs(a.box.midX - b.box.midX) <= 0.18
+    }
+    static func actionClusters(_ buttons: [TextBox]) -> Int {
+        var groups: [[TextBox]] = []
+        for button in buttons {
+            if let i = groups.firstIndex(where: { group in group.contains { sameAction($0, button) } }) {
+                groups[i].append(button)
+            } else {
+                groups.append([button])
+            }
+        }
+        return groups.count
+    }
+
+    /// Screens that can show pay, distance and even an Accept control without being an offer.
+    static func nonOfferScreen(_ text: String) -> Bool {
+        if has(#"acceptance rate|this dash|this week|daily goal|\btoday\b|looking for offers|dash now|confirm pick.?up|arrived at (?:store|restaurant)|rate (?:this|the)|terms and conditions|delivery complete|trip complete|nice work|you(?:'|’)ve earned|\bchallenge\b|scan to ride"#, text) {
+            return true
+        }
+        return has(#"\bearnings\b"#, text) && !has(#"est\.?\s*earnings"#, text)
+    }
+
+    /// Pay and distance alone also appear on earnings and promo screens. A real card has more than that.
+    static func corroborated(_ reading: OfferReading, text: String, decline: Bool, matched: Bool) -> Bool {
+        reading.minutes != nil || reading.stops != nil || !reading.merchants.isEmpty || decline
+            || reading.shopping || reading.redCard
+            || reading.orders != nil || reading.pickups != nil || reading.drops != nil
+            || reading.items != nil || reading.units != nil || matched
+            || has(#"exclusive|trip radar|est\.?\s*earnings|guaranteed|deliver by|shop\s*(?:&|and)|delivery\s*\(\d\)"#, text)
+    }
+
     // MARK: Reading
 
     public static func read(_ boxes: [TextBox], cue: SceneCue? = nil, expecting: Platform? = nil, gazetteer: Gazetteer = .bundled) -> OfferReading? {
@@ -114,16 +147,20 @@ public enum OfferReader {
         // Accept wording, or a coloured action button with a Decline option. Nothing else is an offer.
         guard let button, !buttons.isEmpty || (cue?.button != nil && decline) else { return nil }
         // List views show several offers. Mixing their numbers would be worse than reading none.
-        let separate = buttons.filter { abs($0.box.midY - button.midY) > 0.06 }
-        guard separate.isEmpty || buttons.count == 1 else { return nil }
+        guard buttons.isEmpty || actionClusters(buttons) == 1 else { return nil }
+        let screen = clean.map(\.text).joined(separator: "\n")
+        guard !nonOfferScreen(screen) else { return nil }
 
         let above = clean.filter { $0.box.midY < button.midY - 0.005 }
         let amounts = above.compactMap { b -> (TextBox, Double, Bool)? in
             guard let m = money(b.text), !has(#"peak|bonus|today|this dash|so far|goal|per hour|/\s?h"#, b.text) else { return nil }
             return (b, m.value, m.repaired)
         }
-        guard let tallest = amounts.map(\.0.box.h).max() else { return nil }
-        let leaders = amounts.filter { $0.0.box.h >= tallest * 0.82 }
+        // A guaranteed figure can sit above the trip pay. Use it only when it is the only amount.
+        let tripAmounts = amounts.filter { !has(#"guaranteed"#, $0.0.text) }
+        let priced = tripAmounts.isEmpty ? amounts : tripAmounts
+        guard let tallest = priced.map(\.0.box.h).max() else { return nil }
+        let leaders = priced.filter { $0.0.box.h >= tallest * 0.82 }
         guard Set(leaders.map(\.1)).count == 1, let payout = leaders.max(by: { $0.0.confidence < $1.0.confidence }) else { return nil }
 
         var out = OfferReading()
@@ -181,6 +218,8 @@ public enum OfferReader {
         if out.drops == nil, named.customers > 0 { out.drops = Field(named.customers, 0.55) }
         out.dropSuburb = named.drop.flatMap { gazetteer.suburb(in: $0) }
         out.platform = platform(clean, card: text, cue: cue, reading: out, decline: decline, expecting: expecting)
+        let matched = buttons.contains { has(#"^\W*match\b"#, $0.text) }
+        if out.usable, !corroborated(out, text: text, decline: decline, matched: matched) { return nil }
         return out
     }
 

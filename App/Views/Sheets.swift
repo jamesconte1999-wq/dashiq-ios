@@ -80,7 +80,8 @@ struct WeatherSheet: View {
     @Environment(AppModel.self) private var model
     var body: some View {
         SheetScaffold(title: "Riding weather") {
-            if let sky = model.weather.sky {
+            if !model.preferences.weather { Panel { Text("Weather is turned off in Setup.").foregroundStyle(Ink.soft) } }
+            else if let sky = SkyUse.usable(model.weather.sky, enabled: true, now: Date()) {
                 let place = model.gazetteer.suburb(at: sky.point)?.name ?? "Sydney"
                 Panel {
                     HStack(alignment: .center) {
@@ -94,6 +95,7 @@ struct WeatherSheet: View {
                     }
                     HStack {
                         Metric("humidity", sky.humidity.map { "\(Int($0))%" } ?? "–")
+                        Metric("rain · hour", sky.rain.map { String(format: "%.1f mm", $0) } ?? "–")
                         Metric("wind" + (sky.windFrom.map { " from \(Point.compassName($0))" } ?? ""), "\(Int(sky.wind)) km/h")
                         Metric("gusts", sky.gust.map { "\(Int($0)) km/h" } ?? "–")
                     }
@@ -124,11 +126,18 @@ struct WeatherSheet: View {
                     Spacer()
                     Link("Source", destination: URL(string: sky.source == .openMeteo ? "https://open-meteo.com" : "https://api.met.no")!).font(.footnote)
                 }
-            } else if !model.preferences.weather { Panel { Text("Weather is turned off in Setup.").foregroundStyle(Ink.soft) } }
-            else {
-                Panel { if model.weather.failed { Label("No forecast right now. Check your connection.", systemImage: "wifi.slash") } else { HStack { ProgressView(); Text("Getting the forecast") } } }
+            } else {
+                Panel {
+                    if model.me == nil && model.preferences.base == nil {
+                        Label("Turn on location or set a home area to get the forecast.", systemImage: "location.slash")
+                    } else if model.weather.failed || model.weather.sky != nil {
+                        Label("No forecast right now. Check your connection.", systemImage: "wifi.slash")
+                    } else {
+                        HStack { ProgressView(); Text("Getting the forecast") }
+                    }
+                }
             }
-            if model.preferences.weather { BigButton("Refresh", "arrow.clockwise", .quiet) { Task { await model.weather.refresh(model.me ?? .chatswood, force: true) } } }
+            if model.preferences.weather { BigButton("Refresh", "arrow.clockwise", .quiet) { Task { if let here = model.me ?? model.preferences.base { await model.weather.refresh(here, force: true) } } } }
         }
     }
 }

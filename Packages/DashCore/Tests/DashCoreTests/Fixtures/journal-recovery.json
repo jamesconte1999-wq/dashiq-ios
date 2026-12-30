@@ -1,0 +1,101 @@
+{
+  "schema": 4,
+  "offers": [
+    {
+      "id": "04462840-AC25-4FDD-AB04-0D4A64A20AE2",
+      "date": 820220400,
+      "status": "completed",
+      "platform": "DoorDash",
+      "offered": 10,
+      "pay": 10,
+      "km": 2,
+      "minutes": 15,
+      "minutesAdvertised": true,
+      "merchants": [
+        "I Love Pizza"
+      ],
+      "drops": 1,
+      "dropsConfirmed": true,
+      "shopping": false,
+      "redCard": false,
+      "cost": 0,
+      "milestones": {},
+      "trail": []
+    },
+    {
+      "pay": "x"
+    }
+  ],
+  "shifts": "?",
+  "waits": [
+    {
+      "point": {
+        "lat": -33.797,
+        "lon": 151.181
+      },
+      "start": 820218600,
+      "end": 820220400
+    },
+    {
+      "point": "bad"
+    }
+  ],
+  "spots": [
+    {
+      "name": "Chatswood",
+      "point": {
+        "lat": -33.797,
+        "lon": 151.181
+      }
+    },
+    {
+      "name": "Broken"
+    }
+  ],
+  "passes": [
+    {
+      "start": 820213200,
+      "price": 30,
+      "allowance": 200,
+      "used": 40,
+      "hours": 72
+    },
+    {
+      "id": "not-a-uuid"
+    }
+  ],
+  "alerts": [
+    {
+      "at": 820220300,
+      "platform": "DoorDash",
+      "title": "New Order",
+      "body": "Tap to view",
+      "kind": "offer"
+    },
+    {
+      "title": "missing fields"
+    }
+  ],
+  "places": [
+    {
+      "name": "I Love Pizza",
+      "point": {
+        "lat": -33.82,
+        "lon": 151.19
+      },
+      "visits": 1
+    },
+    {
+      "name": "No point"
+    }
+  ],
+  "expenses": [
+    {
+      "date": 820220400,
+      "amount": 4
+    },
+    {
+      "date": 820220400
+    }
+  ]
+}
