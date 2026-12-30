@@ -34,15 +34,80 @@ extension Dashboard {
         return Quote(offer:offer, target:target, floorKM:minimumPayPerKM)
     }
 
+    func unlogged(_ now:Date) -> [LiveReading] {
+        let keys = Set(capture.readings.map { $0.id.uuidString })
+        let logged = Set(book.offers.compactMap(\.source).filter { keys.contains($0) })
+        return LiveReading.visible(capture.readings,now:now,logged:logged)
+    }
+
+    func rateDifference(_ first:LiveReading,_ second:LiveReading) -> String {
+        guard !first.offer.needsCheck, !second.offer.needsCheck else { return "Check missing trip details first" }
+        let a = liveQuote(first), b = liveQuote(second)
+        let difference = abs(a.hourly - b.hourly)
+        if difference < 1 { return "Similar estimated rates" }
+        let higher = a.hourly > b.hourly ? first : second
+        return "\(higher.offer.platform.rawValue) · +\(money(difference))/h estimated"
+    }
+
+    func comparison(_ pair:[LiveReading],now:Date,sample:Bool = false) -> some View {
+        Tile(color:palette(0x14242F,0xFFFFFF)) {
+            HStack {
+                Label("Recent offers",systemImage:"square.stack.3d.up").font(.headline)
+                Spacer()
+                eyebrow("Focus")
+            }
+            ForEach(pair) { item in
+                let v = item.offer
+                let q = liveQuote(item)
+                let age = max(0,Int(now.timeIntervalSince(item.time)))
+                Divider()
+                Button {
+                    if !sample && !busy { reviewScan(item) }
+                } label: {
+                    VStack(alignment:.leading,spacing:7) {
+                        HStack {
+                            Text(v.platform.rawValue).font(.subheadline.bold()).foregroundStyle(v.platform == .doorDash ? lime : sky)
+                            Spacer()
+                            Text(sample ? "Example" : "\(age)s ago").font(.caption.monospacedDigit())
+                            if !sample { Image(systemName:"chevron.right").font(.caption) }
+                        }
+                        HStack {
+                            Text(money(v.pay)).font(.title.bold())
+                            Spacer()
+                            Text(v.needsCheck ? "Check details" : "\(money(q.hourly))/h").font(.title3.bold()).foregroundStyle(v.needsCheck ? cautionTone : Color.primary)
+                        }.monospacedDigit()
+                        Text("\(fmt(v.km)) km · \(v.minutes == nil ? "~" : "")\(fmt(q.offer.minutes)) min · \(v.route.dropLabel)").font(.subheadline)
+                        Text(v.route.names.isEmpty ? "Check pickup" : v.route.names.joined(separator:" · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityHint(sample ? "Sample only" : "Review this offer")
+            }
+            if pair.count == 2 {
+                Divider()
+                Text(rateDifference(pair[0],pair[1])).font(.subheadline.bold()).foregroundStyle(sky)
+            }
+            Text("Check availability in each app. Tap a scan to review.").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
     func speakLive(_ reading:DisplayCapture.Reading) {
         guard voice, reading.time.timeIntervalSinceNow > -8 else { return }
         let value = reading.offer
         let q = liveQuote(reading)
         if !pending.isEmpty { capture.say("Trip in progress. Check for an add-on."); return }
+        let now = Date()
+        let pair = LiveReading.focus(unlogged(now),now:now,occupied:false)
+        if pair.count == 2 && layout == .focus {
+            let rates = pair.map { item -> String in
+                let rate = item.offer.needsCheck ? "check details" : "\(Int(liveQuote(item).hourly)) per hour"
+                return "\(item.offer.platform.rawValue) \(rate)"
+            }
+            capture.say("Recent scans. " + rates.joined(separator:". "))
+            return
+        }
         let count = value.route.dropLabel
         let phrase = value.needsCheck ? "Check details. \(count)." :
             "\(q.verdict). \(Int(q.hourly)) dollars per hour estimated. \(count)."
-        capture.say(phrase)
+        capture.say(value.platform == .unknown ? phrase : "\(value.platform.rawValue). \(phrase)")
     }
 
     var liveDashboard: some View {
@@ -53,8 +118,15 @@ extension Dashboard {
                     Spacer()
                     Button("Exit preview") { samples = [] }.frame(minHeight:44)
                 }
-                ForEach(Array(samples.prefix(layout == .compare ? 2 : 1))) { item in
-                    liveRow(item,now:item.time,sample:true)
+                if layout == .focus && showPair && samples.count == 2 {
+                    comparison(samples,now:Date(),sample:true)
+                } else {
+                    ForEach(Array(samples.prefix(layout == .compare ? 2 : 1))) { item in
+                        liveRow(item,now:item.time,sample:true)
+                    }
+                }
+                if layout == .focus {
+                    Button(showPair ? "Show one sample" : "Simulate a second app offer") { showPair.toggle() }.frame(minHeight:44)
                 }
             } else if capture.active {
                 HStack {
@@ -67,10 +139,16 @@ extension Dashboard {
                     Button("Stop") { capture.stop() }.foregroundStyle(cautionTone).frame(minHeight:44)
                 }
                 TimelineView(.periodic(from:.now,by:1)) { context in
-                    let recent = capture.readings.filter { context.date.timeIntervalSince($0.time) < 60 }
+                    let recent = unlogged(context.date)
+                    let focus = LiveReading.focus(recent,now:context.date,occupied:!pending.isEmpty)
+                    let paired = layout == .focus && focus.count == 2
                     VStack(spacing:10) {
-                        ForEach(Array(recent.prefix(layout == .compare ? 2 : 1))) { reading in
-                            liveRow(reading,now:context.date)
+                        if paired {
+                            comparison(focus,now:context.date)
+                        } else {
+                            ForEach(Array(recent.prefix(layout == .compare ? 4 : 1))) { reading in
+                                liveRow(reading,now:context.date)
+                            }
                         }
                         if recent.isEmpty {
                             Tile {
@@ -78,8 +156,8 @@ extension Dashboard {
                                 Text("Open the offer in Dasher or Uber Driver. Only the visible screen can be read.").font(.subheadline)
                                 Text(capture.hint).font(.footnote).foregroundStyle(sky)
                             }
-                        } else if recent.count > 1 && layout != .compare {
-                            Button("Compare with previous offer") { layout = .compare }.frame(minHeight:44)
+                        } else if recent.count > (paired ? 2 : 1) && layout != .compare {
+                            Button("See all \(recent.count) recent scans") { layout = .compare }.frame(minHeight:44)
                         }
                     }
                 }
@@ -99,6 +177,7 @@ extension Dashboard {
                     Action("Start display capture","record.circle") { capture.start() }
                     Toggle("Speak verdicts",isOn:$voice).font(.subheadline)
                     Button("Preview sample offers") {
+                        showPair = false
                         let examples = [
                             "DoorDash\n$18.40\n4.2 km\n24 min\n2 orders\n2 pickups\nPickup 1: Bento House\nPickup 2: Northside Tea\n2 drop-offs\nAccept 35",
                             "Uber Eats\nDelivery\n$11.70\n22 min (3.3 km) total\n1 drop\nPickup: Orchard Pizza\nMatch"

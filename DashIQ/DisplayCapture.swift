@@ -17,11 +17,7 @@ final class DisplayCapture: ObservableObject {
     private var session: AnyObject?
     private let voice = AVSpeechSynthesizer()
 
-    struct Reading: Identifiable {
-        let id = UUID()
-        let offer: LiveOffer
-        let time = Date()
-    }
+    typealias Reading = LiveReading
 
     func start() {
         guard session == nil else { return }
@@ -50,7 +46,7 @@ final class DisplayCapture: ObservableObject {
     func receive(_ offer: LiveOffer) {
         let reading = Reading(offer:offer)
         matches += 1
-        readings = [reading] + Array(readings.prefix(1))
+        readings = LiveReading.visible([reading] + readings,now:reading.time,logged:[])
         detected.send(reading)
     }
 

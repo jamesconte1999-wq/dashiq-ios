@@ -240,3 +240,32 @@ struct LiveGate {
         return offer
     }
 }
+
+// Scan age is not a platform expiry time. Only compare known, unlogged platforms.
+struct LiveReading: Identifiable {
+    let id = UUID()
+    let offer: LiveOffer
+    let time: Date
+    init(offer: LiveOffer, time: Date = Date()) {
+        self.offer = offer
+        self.time = time
+    }
+
+    static func visible(_ readings:[Self], now:Date, logged:Set<String>) -> [Self] {
+        let available = readings.filter { item in
+            let age = now.timeIntervalSince(item.time)
+            return age >= -1 && age < 60 && !logged.contains(item.id.uuidString)
+        }
+        return Array(available.sorted { $0.time > $1.time }.prefix(4))
+    }
+
+    static func focus(_ recent:[Self], now:Date, occupied:Bool) -> [Self] {
+        guard let latest = recent.first else { return [] }
+        guard !occupied, latest.offer.platform != .unknown, !latest.offer.route.addOn,
+              let other = recent.dropFirst().first(where:{ item in
+                  item.offer.platform != .unknown && item.offer.platform != latest.offer.platform &&
+                  !item.offer.route.addOn && now.timeIntervalSince(item.time) <= 30
+              }) else { return [latest] }
+        return [latest,other]
+    }
+}

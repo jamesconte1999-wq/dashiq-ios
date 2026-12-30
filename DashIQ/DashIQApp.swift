@@ -69,6 +69,7 @@ struct Dashboard: View {
     @Environment(\.scenePhase) var phase
     @StateObject var capture = DisplayCapture()
     @AppStorage("homeLayout") var layout = HomeLayout.focus
+    @State var showPair = false
     @State var samples = [DisplayCapture.Reading]()
     @State var orders = 0
     @State var pickupStops = 0
