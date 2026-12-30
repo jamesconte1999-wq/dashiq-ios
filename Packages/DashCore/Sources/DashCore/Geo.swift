@@ -177,6 +177,8 @@ public final class CycleGraph: Sendable {
     /// Nearest junction, or nil when the point is off the bundled map or in the harbour.
     public func nearest(_ p: Point, within limit: Double = 0.45) -> Int? {
         var best: (Int, Double)?
+        let row = Int((p.lat * 400).rounded(.down))
+        let column = Int((p.lon * 400).rounded(.down))
         for ring in 0...2 {
             for dy in -ring...ring {
                 for dx in -ring...ring where max(abs(dy), abs(dx)) == ring {
@@ -186,7 +188,15 @@ public final class CycleGraph: Sendable {
                     }
                 }
             }
-            if let best, best.1 < 0.2 * Double(ring + 1) { break }
+            // Stop only when every unsearched bucket is farther than the best hit.
+            // A 0.2 km cutoff used to miss a closer junction just across a bucket edge.
+            if let best {
+                let south = p.km(to: Point(lat: Double(row - ring) / 400, lon: p.lon))
+                let north = p.km(to: Point(lat: Double(row + ring + 1) / 400, lon: p.lon))
+                let west = p.km(to: Point(lat: p.lat, lon: Double(column - ring) / 400))
+                let east = p.km(to: Point(lat: p.lat, lon: Double(column + ring + 1) / 400))
+                if best.1 < min(south, north, west, east) { break }
+            }
         }
         return best?.0
     }
@@ -234,6 +244,11 @@ public struct TravelField: Sendable {
     let cost, metres, effort, climb: [Float]
     let parent: [Int32]
 
+    /// Dijkstra depends only on the snapped junction. The query point still owns the snap gap.
+    func starting(at origin: Point) -> TravelField {
+        TravelField(graph: graph, origin: origin, source: source, inbound: inbound, cost: cost,
+                    metres: metres, effort: effort, climb: climb, parent: parent)
+    }
     func leg(node: Int, gap: Double) -> Leg? {
         guard cost[node].isFinite else { return nil }
         return Leg(metres: Double(metres[node]) + gap, effort: Double(effort[node]) + gap, climb: Double(climb[node]), source: .routed)
@@ -311,16 +326,18 @@ public final class Router: @unchecked Sendable {
     public var isReady: Bool { graph != nil }
 
     public func field(_ p: Point, inbound: Bool = false) -> TravelField? {
-        let key = "\(Int(p.lat * 2500)),\(Int(p.lon * 2500)),\(inbound)"
+        guard let graph, let source = graph.nearest(p) else { return nil }
+        // Cache by snapped junction, not a 40 m cell: nearby points can snap to different one-way nodes.
+        let key = "\(source),\(inbound)"
         lock.lock()
         if let i = cache.firstIndex(where: { $0.key == key }) {
             let hit = cache.remove(at: i)
             cache.append(hit)
             lock.unlock()
-            return hit.field
+            return hit.field.starting(at: p)
         }
         lock.unlock()
-        guard let made = graph?.field(p, inbound: inbound) else { return nil }
+        guard let made = graph.field(p, inbound: inbound) else { return nil }
         lock.lock(); defer { lock.unlock() }
         cache.append((key, made))
         if cache.count > 12 { cache.removeFirst() }
