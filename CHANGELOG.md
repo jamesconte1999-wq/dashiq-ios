@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0 (17), 31 December 2026
+
+Keep the hourly rate and payout on one line in the offer card. Show the return-trip estimate below them so it cannot squeeze the amounts.
+
 ## 1.0.0 (16), 30 December 2026
 
 Rebuilt from the ground up. Existing history, passes, settings and home pin are imported.

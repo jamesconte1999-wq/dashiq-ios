@@ -21,14 +21,17 @@ struct OfferDeck: View {
                     Spacer()
                     Countdown(offer: offer, gone: card.gone, now: now)
                 }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(Format.dollars(a.hourly.mid)).font(.figure(58)).foregroundStyle(Ink.text).contentTransition(.numericText())
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("per hour").font(.headline).foregroundStyle(Ink.text)
-                        Text("\(Format.dollars(a.hourly.low))–\(Format.dollars(a.hourly.high)) with \(model.preferences.mode == .home ? "ride home" : "ride back")").font(.caption).foregroundStyle(Ink.soft)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(Format.dollars(a.hourly.mid)).font(.figure(48)).foregroundStyle(Ink.text)
+                            .contentTransition(.numericText())
+                        Text("/hr").font(.headline).foregroundStyle(Ink.soft)
+                        Spacer(minLength: 0)
+                        Text(Format.money(offer.pay)).font(.figure(28)).foregroundStyle(Ink.text)
                     }
-                    Spacer()
-                    Text(Format.money(offer.pay)).font(.figure(28)).foregroundStyle(Ink.text)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.55)
+                    Text("\(Format.dollars(a.hourly.low))–\(Format.dollars(a.hourly.high)) with \(model.preferences.mode == .home ? "ride home" : "ride back")").font(.caption).foregroundStyle(Ink.soft)
                 }
                 HStack {
                     Metric("distance", Format.km(offer.km), size: 20)
