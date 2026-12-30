@@ -85,6 +85,8 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
     private var expecting: (Platform, Date)?
     /// At most one uncompressed buffer, held only for the second look at an undecided card.
     private var held: CVPixelBuffer?
+    /// Downsampled first-pass grid for that same held frame. Not a second full-resolution copy.
+    private var heldScene: HeldMapScene?
     private var secondLook: DispatchWorkItem?
     private var cooling = false
     /// True while one frame is being recognised. Later frames are dropped, not queued.
@@ -109,8 +111,10 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
             // Finish a pending second look now rather than leaving a held frame across suspension.
             if let pixels = held {
                 secondLook?.cancel()
+                let scene = heldScene
                 held = nil
-                autoreleasepool { _ = recognise(pixels, grid: nil, cue: lastCue, hint: lastHint, careful: true, started: ProcessInfo.processInfo.systemUptime) }
+                heldScene = nil
+                autoreleasepool { _ = recognise(pixels, grid: scene?.grid, cue: lastCue, hint: lastHint, careful: true, started: ProcessInfo.processInfo.systemUptime) }
                 intake.async { [self] in busy = false }
             }
             DispatchQueue.main.async(execute: done)
@@ -152,19 +156,24 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
     private func recognise(_ pixels: CVPixelBuffer, grid: PixelGrid?, cue: SceneCue?, hint: Platform?, careful: Bool, started: Double) -> Bool {
         // The second look zooms in on the card, which gives Vision more pixels per letter.
         let region = careful ? Box(0, 0.4, 1, 0.6) : Box(0, 0, 1, 1)
-        guard let boxes = try? ScreenText.read(pixels, region: region) else {
+        let boxes: [TextBox]
+        do { boxes = try ScreenText.read(pixels, region: region) }
+        catch {
+            // Failure is not "no offer". Keep domain and code only.
             held = nil
+            heldScene = nil
+            let fault = CaptureRead.Fault(error)
+            send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((ProcessInfo.processInfo.systemUptime - started) * 1000), seen: fault.summary))
             return false
         }
         let reading = OfferReader.read(boxes, cue: cue, expecting: hint)
         let events = tracker.ingest(reading, at: Date())
-        var seen = "No offer on screen"
+        var seen = CaptureRead.seen(reading: reading, announced: tracker.live != nil, fault: nil)
         if let reading {
-            seen = tracker.live == nil ? "Offer found, checking the figures" : "Offer read"
             var scene: (MapMarks, Double, [TextBox])?
-            if !events.isEmpty, !careful, let grid {
-                let marks = MapMarks(grid, mapBottom: reading.panelTop, avoiding: reading.labels.map(\.box))
-                scene = (marks, Double(grid.height) / Double(grid.width), reading.labels)
+            // First pass uses this frame's grid. Second look is given that same preserved grid, never another offer's.
+            if !events.isEmpty, let grid {
+                scene = HeldMapScene(grid).map(reading: reading)
             }
             emit(events, scene)
         } else {
@@ -183,14 +192,17 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
             send(.progress(read: policy.reads, skipped: policy.skipped, ms: Int((ProcessInfo.processInfo.systemUptime - started) * 1000), seen: seen))
         }
         held = tracker.isUndecided && !careful ? pixels : nil
+        heldScene = tracker.isUndecided && !careful ? grid.map(HeldMapScene.init) : nil
         secondLook?.cancel()
         if tracker.isUndecided && !careful {
             // A still screen sends no further frames, so the same one is read again more closely.
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 guard let pixels = self.held else { self.intake.async { self.busy = false }; return }
+                let scene = self.heldScene
                 self.held = nil
-                autoreleasepool { _ = self.recognise(pixels, grid: nil, cue: cue, hint: hint, careful: true, started: ProcessInfo.processInfo.systemUptime) }
+                self.heldScene = nil
+                autoreleasepool { _ = self.recognise(pixels, grid: scene?.grid, cue: cue, hint: hint, careful: true, started: ProcessInfo.processInfo.systemUptime) }
                 self.intake.async { self.busy = false }
             }
             secondLook = work
@@ -198,6 +210,7 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
             return true
         }
         held = nil
+        heldScene = nil
         return false
     }
 
@@ -256,7 +269,7 @@ private final class CaptureSession: NSObject, @unchecked Sendable {
         if let stream { Task { try? await stream.stopCapture() } }
         stream = nil
         intake.async { [self] in busy = false }
-        queue.async { [self] in held = nil; secondLook?.cancel() }
+        queue.async { [self] in held = nil; heldScene = nil; secondLook?.cancel() }
     }
     private func fail(_ why: String) { close(); send(.ended(why)) }
     #endif

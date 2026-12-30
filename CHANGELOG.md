@@ -6,6 +6,8 @@
 - Heat and Low Power Mode stretch those gaps. Critical heat stops OCR until the phone cools.
 - Leaving DashIQ for Dasher keeps screen reading and the current offer. A short background task finishes an in-flight read and save if iOS is about to suspend.
 - At most one frame is held for a second look. Extra frames are dropped instead of queued.
+- OCR failure is reported as a privacy-safe domain and code, not as "No offer on screen".
+- An offer confirmed on the second look keeps the first-pass map scene from that same held frame.
 
 ## 1.0.0 (16), 30 December 2026
 

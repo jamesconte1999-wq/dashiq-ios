@@ -24,7 +24,7 @@
 3. **Locate the card.** `OfferReader` finds the action button, then the largest amount above it. Text above that is the map and is excluded from the offer, so street names cannot become restaurants.
 4. **Interpret.** Regular expressions run only on the card's rows. Stops, orders, pickups and drops are separate fields. `StopCounts` derives drops from stops minus pickups and says whether that is certain.
 5. **Vote.** `OfferTracker` weighs every field over frames. One crisp frame with a visible button is enough. A changed restaurant spelling never resets the count. The same card seen again within two minutes is the same offer.
-6. **Second look.** iOS sends no new frames for a still screen, so an undecided frame is re-read once at higher zoom.
+6. **Second look.** iOS sends no new frames for a still screen, so an undecided frame is re-read once at higher zoom. The first-pass map grid is kept for that same frame so a late confirmation still has pins. OCR failure is reported separately from "no offer", with only an error domain and code.
 
 Frames are ignored while DashIQ is in front, because its own cards look like offers. The capture stream keeps running in the background so an offer on Dasher is still read. Coming back to DashIQ pauses OCR and keeps the current offer.
 
