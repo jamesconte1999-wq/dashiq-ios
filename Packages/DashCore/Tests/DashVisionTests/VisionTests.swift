@@ -78,8 +78,7 @@ import Vision
     /// Prints engine health only: error identity, sizes, timings, box counts, and whether pay/km/minutes matched.
     /// Never prints recognized strings, merchants, or addresses.
     func probeVisionEngine(fixture f: Fixture, image img: CGImage, cue: SceneCue) {
-        if ProbeGate.done { return }
-        ProbeGate.done = true
+        guard f.file == Fixture.all[0].file else { return }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         print("Vision probe os=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion) image=\(img.width)x\(img.height) fixture=\(f.file)")
         probe(label: "accurate-cgimage", handler: VNImageRequestHandler(cgImage: img, options: [:]), level: .accurate, revision: nil, cue: cue, expect: f.expect)
@@ -116,7 +115,6 @@ import Vision
     }
 }
 
-private enum ProbeGate { static var done = false }
 private final class ProbeFailure: @unchecked Sendable { var error: Error? }
 #else
 @Test func fixturesDecode() { #expect(Fixture.all.count == 5) }
