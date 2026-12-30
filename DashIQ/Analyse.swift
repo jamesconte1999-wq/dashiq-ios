@@ -5,6 +5,23 @@ import Vision
 import AVFoundation
 
 extension Dashboard {
+    var dasherButton: some View {
+        Button {
+            guard let url = URL(string:"shortcuts://run-shortcut?name=Back%20to%20Dasher") else { return }
+            openURL(url) { opened in
+                if opened {
+                    replaceOnNextScan = source != nil && !review
+                } else {
+                    shortcutHelp = true
+                }
+            }
+        } label: {
+            Label("Back to Dasher",systemImage:"arrow.uturn.backward.circle.fill")
+                .font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity,minHeight:48)
+                .background(Color(red:0.74,green:0.10,blue:0.12),in:RoundedRectangle(cornerRadius:16))
+        }.buttonStyle(.plain)
+    }
+
     var learnedWait: Double {
         let key = venue.trimmingCharacters(in:.whitespacesAndNewlines)
         guard !key.isEmpty else { return pickupWait }
@@ -61,13 +78,15 @@ extension Dashboard {
             }
             Text("Check every figure while stopped. Logging only updates DashIQ. Accept or decline in Dasher.").font(.footnote).foregroundStyle(.secondary)
         }.safeAreaInset(edge:.bottom,spacing:0) {
-            if let q = quote, !review && !demo && !busy {
-                HStack {
-                    Action("Log decline","xmark",primary:false) { log(q.offer,false) }
-                    Action("Log accept","checkmark") { log(q.offer,true) }
+            VStack(spacing:8) {
+                if let q = quote, !review && !demo && !busy {
+                    HStack {
+                        Action("Log decline","xmark",primary:false) { log(q.offer,false) }
+                        Action("Log accept","checkmark") { log(q.offer,true) }
+                    }
                 }
-                .padding(.horizontal,17).padding(.vertical,9).background(.ultraThinMaterial)
-            }
+                dasherButton
+            }.padding(.horizontal,17).padding(.vertical,9).background(.ultraThinMaterial)
         }
     }
     func entry(_ label:String,_ value:Binding<String>,_ hint:String = "0") -> some View {
@@ -96,6 +115,7 @@ extension Dashboard {
         }
     }
     func reset() {
+        replaceOnNextScan = false
         pay = ""; km = ""; mins = ""; venue = ""; source = nil; drops = 1
         notice = ""; review = false; demo = false; speech.stopSpeaking(at:.immediate)
     }
@@ -127,7 +147,7 @@ extension Dashboard {
     func latest(since:Date? = nil) async {
         guard !busy else { return }
         let auto = since != nil
-        if auto && (!autoRead || book.start == nil || phase != .active || !pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty) { return }
+        if auto && (!autoRead || book.start == nil || phase != .active || (!replaceOnNextScan && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty))) { return }
         busy = true; defer { busy = false }
         if !auto { tab = 1; reset() }
         let status = await PHPhotoLibrary.requestAuthorization(for:.readWrite)
@@ -149,7 +169,7 @@ extension Dashboard {
         if let since {
             guard let date = asset.creationDate, date >= since.addingTimeInterval(-1), age <= 90, id != seenAsset else { return }
         }
-        if auto && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty || phase != .active) { return }
+        if auto && ((!replaceOnNextScan && (!pay.isEmpty || !km.isEmpty || !mins.isEmpty || !venue.isEmpty)) || phase != .active) { return }
         tab = 1
         if book.offers.contains(where:{ $0.source == id }) { notice = "Already logged. Check Insights → History."; return }
         let optionsImage = PHImageRequestOptions()

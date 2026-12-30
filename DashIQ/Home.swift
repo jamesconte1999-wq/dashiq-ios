@@ -8,6 +8,7 @@ extension Dashboard {
                 summary(context.date)
             }
             Action(busy ? "Reading…" : "Scan latest offer","viewfinder") { Task { await latest() } }.disabled(busy)
+            dasherButton
             if book.start == nil {
                 Action("Start shift","play.fill",primary:false) { begin() }
             } else {

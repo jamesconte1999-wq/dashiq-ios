@@ -52,6 +52,9 @@ struct Ledger: Codable {
 struct Dashboard: View {
     @Environment(\.scenePhase) var phase
     @State var book = Ledger.load()
+    @Environment(\.openURL) var openURL
+    @State var shortcutHelp = false
+    @State var replaceOnNextScan = false
     @State var tab = 0
     @State var confirmEnd = false
     @State var passSheet = false
@@ -101,6 +104,9 @@ struct Dashboard: View {
             insights.tabItem { Label("Insights",systemImage:"chart.bar.fill") }.tag(2)
             settings.tabItem { Label("Settings",systemImage:"slider.horizontal.3") }.tag(3)
         }
+        .alert("Couldn’t open Shortcuts",isPresented:$shortcutHelp) {
+            Button("OK") {}
+        } message: { Text("Create a shortcut named Back to Dasher with Open App set to Dasher, or use the app switcher.") }
         .sheet(item:$editing) { offer in
             Finish(offer:offer) { value in
                 if let i = book.offers.firstIndex(where: { $0.id == value.id }) { book.offers[i] = value; book.save() }

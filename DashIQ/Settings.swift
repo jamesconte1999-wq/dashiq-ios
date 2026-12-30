@@ -16,6 +16,9 @@ extension Dashboard {
                     Toggle("Speak verdicts",isOn:$voice)
                     Text("While a shift is running, returning to Home, Analyse or Insights can read a new accessible screenshot from the last 90 seconds. Clear the current offer first. Any screenshot may be read. Full access finds new images automatically. The photo picker works without it.").font(.footnote).foregroundStyle(.secondary)
                 }
+                Section("Back to Dasher") {
+                    Text("In Apple Shortcuts, create Back to Dasher with one Open App action set to the Dasher driver app. Test it once. The red button on Home and Analyse runs it without logging a decision. A new scan can replace the previous unlogged scan after you return.").font(.footnote)
+                }
                 Section("Profile") {
                     Picker("Vehicle",selection:$vehicle) { Text("E-bike").tag("E-bike"); Text("Car").tag("Car") }.pickerStyle(.segmented)
                     LabeledContent("Area") { TextField("Area",text:$area).multilineTextAlignment(.trailing) }
