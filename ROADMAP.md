@@ -6,7 +6,7 @@ Ordered by expected value. Each stage should be installable by itself.
 Needs a few real shifts on 1.0.
 - Correct stage phrases using real Dasher screens.
 - Tune the reader with redacted screenshots of real offers.
-- Confirm the Shortcuts notification filter from collected Dasher title and message wording. The in-app DoorDash offer filter is already in place; the Shortcuts paste string is not confirmed.
+- Confirm the Shortcuts notification filter from collected Dasher title and message wording. The in-app DoorDash offer filter is already in place; the Shortcuts paste string is not confirmed. Setup can keep an opt-in diagnostics log for that collection.
 - Measure battery and heat, then adjust `SamplingPolicy`.
 - Check whether DoorDash's distance includes the ride to the restaurant. `DestinationModel.ring` assumes it does.
 

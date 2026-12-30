@@ -184,6 +184,11 @@ enum MapLayer: String, CaseIterable, Identifiable {
         switch event {
         case .offer(.confirmed(let live), let marks, let aspect, let labels):
             lastOfferActivity = now
+            if !journal.diagnostics.isEmpty {
+                let before = journal.diagnostics
+                NotificationDiagnostics.noteRecognition(in: &journal, platform: live.platform, at: now)
+                if journal.diagnostics != before { persist() }
+            }
             scenes[live.id] = (marks, aspect, labels)
             if trip == nil { perform(lifecycle.offerAppeared(at: now)) }
             cards.removeAll { $0.id == live.id }
@@ -438,10 +443,19 @@ enum MapLayer: String, CaseIterable, Identifiable {
         let a = DriverAlert(at: Date(), platform: platform, title: title, body: body)
         journal.alerts.append(a)
         journal.tidy(Date())
-        if AlertAdvice.shouldExpectOffer(a) { capture.expect(platform); lastOfferActivity = Date() }
+        let captureTriggered = AlertAdvice.shouldExpectOffer(a)
+        if captureTriggered { capture.expect(platform); lastOfferActivity = Date() }
+        NotificationDiagnostics.append(
+            NotificationDiagnostics.record(enabled: preferences.notificationDiagnostics, alert: a, title: title, body: body, captureTriggered: captureTriggered),
+            to: &journal
+        )
         if a.kind == .offer, onShift, trip == nil, let me { journal.sightings.append(Sighting(time: a.at, point: Cell(me).centre, platform: platform)) }
         persist()
         return AlertAdvice.shouldOpenDriver(a, onShift: onShift && !isPaused, busy: trip != nil)
+    }
+    func clearNotificationDiagnostics() {
+        NotificationDiagnostics.clear(&journal)
+        changed()
     }
     /// Come back only after an offer, while waiting. Never during a delivery, when the rider may be opening maps.
     var shouldReturn: Bool { onShift && !isPaused && trip == nil && lifecycle.pendingOffer == nil && Date().timeIntervalSince(lastOfferActivity) < 180 }

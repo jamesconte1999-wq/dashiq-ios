@@ -48,6 +48,8 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var searchPlaces = true
     public var liveActivity = true
     public var nudges = true
+    /// Temporary field-test log of driver notifications. Off unless the rider turns it on in Setup.
+    public var notificationDiagnostics = false
     public var mode = Mode.maximise
     public var finishBy: Date?
     public var base: Point?
@@ -64,7 +66,7 @@ public struct Preferences: Codable, Equatable, Sendable {
         set(.pickupWait, \.pickupWait); set(.costPerKM, \.costPerKM); set(.shiftFee, \.shiftFee); set(.reservePercent, \.reservePercent)
         set(.priorDrops, \.priorDrops); set(.promoGoal, \.promoGoal); set(.speak, \.speak); set(.speakUpdates, \.speakUpdates)
         set(.smartLocation, \.smartLocation); set(.weather, \.weather); set(.searchPlaces, \.searchPlaces)
-        set(.liveActivity, \.liveActivity); set(.nudges, \.nudges); set(.mode, \.mode)
+        set(.liveActivity, \.liveActivity); set(.nudges, \.nudges); set(.notificationDiagnostics, \.notificationDiagnostics); set(.mode, \.mode)
         promoStart = try? c.decodeIfPresent(Date.self, forKey: .promoStart)
         finishBy = try? c.decodeIfPresent(Date.self, forKey: .finishBy)
         base = try? c.decodeIfPresent(Point.self, forKey: .base)
