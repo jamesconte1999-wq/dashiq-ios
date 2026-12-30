@@ -44,11 +44,17 @@ extension Dashboard {
         guard !first.offer.needsCheck, !second.offer.needsCheck else { return "Check missing trip details first" }
         let a = liveQuote(first), b = liveQuote(second)
         if planner.heading {
-            guard let x = returnEstimate(a,destination:autoDrop(first)),let y = returnEstimate(b,destination:autoDrop(second)) else {
-                return "Check both final drops before comparing rides home"
+            func interval(_ quote:Quote,_ reading:LiveReading) -> ClosedRange<Double>? {
+                if let exact = returnEstimate(quote,destination:autoDrop(reading)) { return exact.hourly...exact.hourly }
+                if let range = returnRange(quote) { return range.lowHourly...range.highHourly }
+                return nil
             }
-            if abs(x.hourly-y.hourly) < 1 { return "Similar estimated rates including the ride home" }
-            return (x.hourly > y.hourly ? first : second).offer.platform.rawValue+" · higher rate including ride home"
+            guard let x = interval(a,first),let y = interval(b,second) else {
+                return "Return estimate unavailable"
+            }
+            if x.lowerBound > y.upperBound + 1 { return first.offer.platform.rawValue+" · stronger estimated return-inclusive rate" }
+            if y.lowerBound > x.upperBound + 1 { return second.offer.platform.rawValue+" · stronger estimated return-inclusive rate" }
+            return "Return estimates overlap · no clear winner"
         }
         let difference = abs(a.hourly - b.hourly)
         if difference < 1 { return "Similar estimated rates" }
@@ -106,7 +112,15 @@ extension Dashboard {
         let pair = LiveReading.focus(unlogged(now),now:now,occupied:false)
         if pair.count == 2 && layout == .focus {
             let rates = pair.map { item -> String in
-                let rate = item.offer.needsCheck ? "check details" : "\(Int(liveQuote(item).hourly)) per hour"
+                let quote = liveQuote(item)
+                let rate: String
+                if item.offer.needsCheck { rate = "check details" }
+                else if planner.heading, let estimate = returnEstimate(quote,destination:autoDrop(item)) {
+                    rate = "estimated \(Int(estimate.hourly)) per hour including return"
+                } else if planner.heading, let range = returnRange(quote) {
+                    rate = "unknown destination, roughly \(Int(range.lowHourly)) to \(Int(range.highHourly)) per hour including return"
+                } else if planner.heading { rate = "return estimate unavailable" }
+                else { rate = "\(Int(quote.hourly)) per hour" }
                 return "\(item.offer.platform.rawValue) \(rate)"
             }
             capture.say("Recent scans. " + rates.joined(separator:". "))
@@ -115,7 +129,9 @@ extension Dashboard {
         if planner.heading && !value.needsCheck {
             if let impact = returnEstimate(q,destination:autoDrop(reading)) {
                 capture.say("Estimated \(Int(impact.hourly)) per hour including the ride home. \(impact.minutes) minutes back.")
-            } else { capture.say("\(q.verdict). Check the final drop for the ride home.") }
+            } else if let range = returnRange(q) {
+                capture.say("Destination unknown. Roughly \(range.lowMinutes) to \(range.highMinutes) minutes back. \(Int(range.lowHourly)) to \(Int(range.highHourly)) per hour including return.")
+            } else { capture.say("\(q.verdict). Return estimate unavailable.") }
             return
         }
         let count = value.route.dropLabel
