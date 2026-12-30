@@ -199,7 +199,7 @@ struct LiveOffer: Equatable {
     init?(_ raw: String) {
         guard Self.looksLikeCard(raw) else { return nil }
         let text = raw.lowercased()
-        let fields = OfferFields.parse(text)
+        let fields = OfferFields.parse(raw)
         guard let p = fields.pay, let k = fields.km,
               p > 0, p <= 1000, k > 0, k <= 200,
               (1...600).contains(fields.minutes ?? 1) else { return nil }

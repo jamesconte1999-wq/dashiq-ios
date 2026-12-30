@@ -108,11 +108,6 @@ private final class DisplayDriver: NSObject, SCContentSharingPickerObserver, SCS
         Task { @MainActor in
             guard self.owner != nil, self.stream == nil else { return }
             let config = SCStreamConfiguration()
-            let bounds = UIScreen.main.nativeBounds
-            config.width = Int(min(bounds.width,bounds.height))
-            config.height = Int(max(bounds.width,bounds.height))
-            config.minimumFrameInterval = CMTime(value:1,timescale:2)
-            config.queueDepth = 3
             let next = SCStream(filter:filter, configuration:config, delegate:self)
             self.stream = next
             do {

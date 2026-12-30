@@ -1,4 +1,6 @@
 # DashIQ · 0.3.0
+![Focus, Compare and Shift dashboard design concepts](DashIQ-Options.png)
+
 Independent offline delivery journal for iPhone, iOS 17 or later. No account, paid API or location access required. Optional Shortcuts integration for one-tap scan. No connection to DoorDash or Lime.
 
 ## Install on Windows
