@@ -25,7 +25,11 @@ struct RootView: View {
             SwiftUI.Tab("Ledger", systemImage: "list.bullet.rectangle.fill", value: Tab.ledger) { LedgerView() }
             SwiftUI.Tab("Setup", systemImage: "slider.horizontal.3", value: Tab.setup) { SetupView() }
         }
-        .onChange(of: phase, initial: true) { _, p in model.phase(p) }
+        .onChange(of: phase, initial: true) { _, p in
+            model.phase(p)
+            if p == .active, ResumeCockpit.consume() { tab = .live }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ResumeCockpit.note)) { _ in tab = .live }
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "dashiq" else { return }
             tab = .live

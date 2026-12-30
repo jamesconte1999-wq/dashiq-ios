@@ -74,15 +74,23 @@ actor PlaceSearch {
 }
 
 /// Lock Screen and Dynamic Island. Tapping either is the fastest way back to DashIQ from a driver app.
+/// The activity stays up while a shift is running, including mid-delivery and after DashIQ backgrounds.
 @MainActor final class ActivityService {
     private var activity: Activity<ShiftAttributes>?
     private var last: ShiftAttributes.ContentState?
+    private var lastPush = Date.distantPast
     func update(_ state: ShiftAttributes.ContentState, started: Date, enabled: Bool) {
         guard enabled, ActivityAuthorizationInfo().areActivitiesEnabled else { end(); return }
-        guard state != last else { return }
+        if activity == nil {
+            activity = Activity<ShiftAttributes>.activities.first { $0.activityState == .active || $0.activityState == .stale }
+        }
+        let hold: TimeInterval = [.trip, .offer, .question].contains(state.phase) ? 8 * 3600 : 30 * 60
+        let unchanged = state == last
+        if unchanged, activity != nil, Date().timeIntervalSince(lastPush) < 45 { return }
         last = state
-        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(1200), relevanceScore: state.phase == .offer ? 100 : 50)
-        if activity == nil { activity = Activity<ShiftAttributes>.activities.first { $0.activityState == .active } }
+        lastPush = Date()
+        let score: Double = state.phase == .offer ? 100 : state.phase == .trip ? 90 : 50
+        let content = ActivityContent(state: state, staleDate: Date().addingTimeInterval(hold), relevanceScore: score)
         if let activity {
             nonisolated(unsafe) let current = activity
             Task { await current.update(content) }
@@ -92,6 +100,7 @@ actor PlaceSearch {
     }
     func end() {
         last = nil
+        lastPush = .distantPast
         activity = nil
         Task { for a in Activity<ShiftAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
     }

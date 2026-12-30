@@ -33,12 +33,12 @@ struct SetupView: View {
                     if model.activePass == nil { Stepper("Other fee each shift: \(Format.money(model.preferences.shiftFee))", value: $model.preferences.shiftFee, in: 0...100, step: 1) }
                 }
                 Section { places } header: { Text("Places") } footer: { Text("Home stays encrypted on this phone and is left out of backups and exports.") }
-                Section("Voice and alerts") {
+                Section {
                     Toggle("Speak recommendations", isOn: $model.preferences.speak)
                     Toggle("Say when a verdict changes", isOn: $model.preferences.speakUpdates).disabled(!model.preferences.speak)
                     Toggle("Ask when unsure what happened", isOn: $model.preferences.nudges)
                     Toggle("Dynamic Island and Lock Screen", isOn: $model.preferences.liveActivity)
-                }
+                } header: { Text("Voice and alerts") } footer: { Text("Add the DashIQ widget to the Home Screen or Lock Screen. One tap returns to the live offer. If iLoader cannot share widget data, the widget still opens DashIQ and the Dynamic Island still shows the offer.") }
                 Section { privacy } header: { Text("Location and network") } footer: { Text("Weather gets your position rounded to about 1 km. Restaurant search sends only the restaurant's name to Apple. Nothing else leaves this phone.") }
                 Section("Appearance") { Picker("Theme", selection: $appearance) { ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue).tag($0) } } }
                 Section("Extras") {

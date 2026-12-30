@@ -22,7 +22,7 @@ Read `ARCHITECTURE.md` for how it works, `ROADMAP.md` for what is next, `TESTING
 | `Packages/DashCore/Sources/DashCore` | All logic. Pure Swift and Foundation. Runs on Linux. |
 | `Packages/DashCore/Sources/DashVision` | Apple Vision and pixel-buffer adapter. |
 | `App` | SwiftUI and iOS services. `AppModel` owns state. |
-| `Widgets`, `Shared` | Live Activity, Control Centre button, types shared with the app. |
+| `Widgets`, `Shared` | Live Activity, Control Centre button, Home and Lock Screen widgets, types shared with the app. |
 | `tools` | Map data builder, fixture drawing, IPA packaging, simulator screenshots. |
 
 If a rule can be tested without a phone, it belongs in `DashCore`.

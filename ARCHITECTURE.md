@@ -73,3 +73,4 @@ Platform detection adds up clues (wording, button colour, "stops", Red Card, not
 | JSON file instead of SwiftData | A few MB at most, trivially portable, testable on Linux. |
 | Open-Meteo, then MET Norway | Both free and keyless. Open-Meteo adds humidity, gusts, feels-like and UV. |
 | Two IPAs | If a signing tool ever rejects the extension, the Lite build still installs. |
+| Optional App Group for widgets | Home and Lock Screen widgets need a shared snapshot. Live Activities do not. Writes fail soft when iLoader cannot provision `group.com.dashiq.native.personal`. |

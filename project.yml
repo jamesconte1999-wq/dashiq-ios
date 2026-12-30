@@ -47,6 +47,11 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.dashiq.native.personal
         PRODUCT_NAME: DashIQ
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    entitlements:
+      path: DashIQ.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dashiq.native.personal
   DashIQWidgets:
     type: app-extension
     platform: iOS
@@ -63,6 +68,11 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dashiq.native.personal.widgets
         SKIP_INSTALL: YES
+    entitlements:
+      path: DashIQWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.dashiq.native.personal
 schemes:
   DashIQ:
     build:

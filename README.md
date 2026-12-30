@@ -20,7 +20,8 @@ Free signing lasts seven days. Refresh it from iLoader before then.
 1. Open DashIQ and check **Ledger** for your earlier trips.
 2. Tap **Start shift**. In the iOS prompt, choose your whole screen.
 3. Follow **Setup → Automatic app switching** once, to improve your existing Dasher automation.
-4. Tap the Dynamic Island whenever you want DashIQ back.
+4. Tap the Dynamic Island, Control Centre button, or DashIQ widget whenever you want DashIQ back.
+5. Optional: add the DashIQ Home Screen or Lock Screen widget. If it only says Tap to return, iLoader could not share live offer data; the Dynamic Island still shows the offer.
 
 Use it only while stopped. Accept and decline in the driver app; DashIQ never does that for you.
 

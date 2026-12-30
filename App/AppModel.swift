@@ -586,6 +586,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
     }
 
     private func updateActivity() {
+        publishSnapshot()
         guard let shift, !isDemo else { return }
         typealias S = ShiftAttributes.ContentState
         let total = shiftSummary, earned = Format.money(total?.gross ?? 0)
@@ -593,12 +594,12 @@ enum MapLayer: String, CaseIterable, Identifiable {
         if isPaused {
             state = S(phase: .paused, tone: .calm, symbol: "pause.fill", headline: "On a break", detail: "Tap to resume", figure: "Break", earned: earned, since: shift.pausedSince ?? shift.start)
         } else if let trip {
-            let steps: [Stage: (String, String)] = [.toPickup: ("Ride to pickup", "bicycle"), .atPickup: ("At the restaurant", "bag.fill"), .toDropoff: ("Ride to customer", "bicycle"), .atDropoff: ("At the customer", "door.left.hand.open")]
+            let steps: [Stage: (String, String)] = [.toPickup: ("To pickup", "bicycle"), .atPickup: ("At restaurant", "bag.fill"), .toDropoff: ("To customer", "bicycle"), .atDropoff: ("At customer", "door.left.hand.open")]
             let step = steps[lifecycle.stage] ?? ("Delivering", "bicycle")
-            state = S(phase: .trip, tone: .calm, symbol: step.1, headline: step.0, detail: trip.title, figure: Format.money(trip.offered), earned: earned, since: trip.milestones.accepted ?? trip.date)
+            state = S(phase: .trip, tone: .calm, symbol: step.1, headline: trip.title, detail: "\(step.0) · Tap to return", figure: Format.money(trip.offered), earned: earned, since: trip.milestones.accepted ?? trip.date)
         } else if let card = visibleCards.last, let a = card.picture?.assessment {
             state = S(phase: .offer, tone: a.verdict >= .good ? .good : a.verdict == .close ? .fair : .bad, symbol: a.verdict >= .good ? "hand.thumbsup.fill" : a.verdict == .close ? "equal.circle.fill" : "hand.thumbsdown.fill",
-                      headline: a.verdict.title, detail: "\(Format.money(card.offer.pay)) · \(Format.km(card.offer.km)) · \(Format.minutes(a.minutes.mid))", figure: "\(Format.dollars(a.hourly.mid))/h", earned: earned,
+                      headline: a.verdict.title, detail: "\(card.offer.merchants.first ?? Format.money(card.offer.pay)) · \(Format.money(card.offer.pay)) · \(Format.km(card.offer.km))", figure: "\(Format.dollars(a.hourly.mid))/h", earned: earned,
                       since: card.offer.firstSeen, until: card.offer.expires.flatMap { $0 > Date() ? $0 : nil })
         } else if question == .accepted, let o = pendingOffer {
             state = S(phase: .question, tone: .fair, symbol: "questionmark", headline: "Did you accept?", detail: "\(Format.money(o.offered)) · \(o.title)", figure: "?", earned: earned, since: o.date)
@@ -607,6 +608,29 @@ enum MapLayer: String, CaseIterable, Identifiable {
                       detail: advice?.kind == .move ? advice!.detail : here.map { "\(Int($0.chance(within: 10) * 100))% chance of an offer in 10 min" } ?? "", figure: total?.perHour.map { "\(Format.dollars($0))/h" } ?? "Live", earned: earned, since: waitingSince ?? shift.start)
         }
         activity.update(state, started: shift.start, enabled: preferences.liveActivity)
+    }
+
+    /// Writes the small widget snapshot. Missing App Group sharing is ignored so an unsigned install still runs.
+    private func publishSnapshot() {
+        guard !isDemo else { return }
+        let earned = Format.money(shiftSummary?.gross ?? 0)
+        let snap: OfferSnapshot
+        if !onShift {
+            snap = .offShift
+        } else if isPaused {
+            snap = OfferSnapshot(updated: Date(), onShift: true, paused: true, phase: "paused", headline: "On a break", detail: "Tap to resume", figure: "Break", merchant: nil, pay: nil, verdict: nil, hourly: nil, stage: nil, earned: earned, shared: true)
+        } else if let trip {
+            let stages: [Stage: String] = [.toPickup: "To pickup", .atPickup: "At restaurant", .toDropoff: "To customer", .atDropoff: "At customer"]
+            let stage = stages[lifecycle.stage] ?? "Delivering"
+            snap = OfferSnapshot(updated: Date(), onShift: true, paused: false, phase: "trip", headline: trip.title, detail: stage, figure: Format.money(trip.offered), merchant: trip.merchants.first, pay: Format.money(trip.offered), verdict: nil, hourly: nil, stage: stage, earned: earned, shared: true)
+        } else if let card = visibleCards.last, let a = card.picture?.assessment {
+            snap = OfferSnapshot(updated: Date(), onShift: true, paused: false, phase: "offer", headline: a.verdict.title, detail: card.offer.merchants.first ?? Format.km(card.offer.km), figure: "\(Format.dollars(a.hourly.mid))/h", merchant: card.offer.merchants.first, pay: Format.money(card.offer.pay), verdict: a.verdict.title, hourly: "\(Format.dollars(a.hourly.mid))/h", stage: nil, earned: earned, shared: true)
+        } else if question == .accepted, let o = pendingOffer {
+            snap = OfferSnapshot(updated: Date(), onShift: true, paused: false, phase: "question", headline: "Did you accept?", detail: o.title, figure: "?", merchant: o.merchants.first, pay: Format.money(o.offered), verdict: nil, hourly: nil, stage: nil, earned: earned, shared: true)
+        } else {
+            snap = OfferSnapshot(updated: Date(), onShift: true, paused: false, phase: "waiting", headline: advice?.headline ?? "Waiting for offers", detail: "On shift", figure: shiftSummary?.perHour.map { "\(Format.dollars($0))/h" } ?? "Live", merchant: nil, pay: nil, verdict: nil, hourly: shiftSummary?.perHour.map { "\(Format.dollars($0))/h" }, stage: nil, earned: earned, shared: true)
+        }
+        OfferSnapshotStore.save(snap)
     }
 
     // MARK: Samples

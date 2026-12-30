@@ -4,13 +4,14 @@ import SwiftUI
 import WidgetKit
 
 @main struct DashIQWidgets: WidgetBundle {
-    var body: some Widget { ShiftActivity(); OpenControl() }
+    var body: some Widget { ShiftActivity(); OpenControl(); OfferWidget() }
 }
 
 struct OpenControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
         StaticControlConfiguration(kind: "com.dashiq.native.personal.open") { ControlWidgetButton(action: OpenCockpitIntent()) { Label("DashIQ", systemImage: "bolt.fill") } }
-            .displayName("DashIQ live map")
+            .displayName("Return to DashIQ")
+            .description("Opens the live cockpit and the current offer.")
     }
 }
 
@@ -26,6 +27,7 @@ private extension ShiftAttributes.ContentState {
     @ViewBuilder var clock: some View {
         if let until, until > .now { Text(timerInterval: .now...until, countsDown: true) } else { Text(since, style: .timer) }
     }
+    var trailingFigure: String { phase == .waiting || phase == .paused ? earned : figure }
 }
 
 struct ShiftActivity: Widget {
@@ -35,15 +37,20 @@ struct ShiftActivity: Widget {
             HStack(spacing: 14) {
                 Image(systemName: s.symbol).font(.title3.bold()).foregroundStyle(.black).frame(width: 46, height: 46).background(s.tint, in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.headline).font(.headline).foregroundStyle(.white)
+                    Text(s.headline).font(.headline).foregroundStyle(.white).lineLimit(1)
                     Text(s.detail).font(.subheadline).foregroundStyle(.white.opacity(0.75)).lineLimit(2)
+                    Text("Tap to return").font(.caption2.weight(.semibold)).foregroundStyle(.white.opacity(0.55))
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(s.phase == .offer ? s.figure : s.earned).font(.system(.title2, design: .rounded, weight: .heavy)).foregroundStyle(s.tint)
+                    Text(s.trailingFigure).font(.system(.title2, design: .rounded, weight: .heavy)).foregroundStyle(s.tint)
                     s.clock.font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.75)).multilineTextAlignment(.trailing).frame(maxWidth: 70, alignment: .trailing)
                 }
-            }.padding(16).activityBackgroundTint(.black.opacity(0.85)).activitySystemActionForegroundColor(.white)
+            }
+            .padding(16)
+            .activityBackgroundTint(.black.opacity(0.85))
+            .activitySystemActionForegroundColor(.white)
+            .widgetURL(ResumeCockpit.url)
         } dynamicIsland: { context in
             let s = context.state
             return DynamicIsland {
@@ -51,11 +58,19 @@ struct ShiftActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) { Text(s.figure).font(.system(.title2, design: .rounded, weight: .heavy)).foregroundStyle(s.tint) }
                 DynamicIslandExpandedRegion(.center) { Text(s.headline).font(.headline).lineLimit(1) }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack { Text(s.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2); Spacer(); s.clock.font(.subheadline.monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 70, alignment: .trailing) }
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                            Text("Tap to return").font(.caption2).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        s.clock.font(.subheadline.monospacedDigit()).multilineTextAlignment(.trailing).frame(maxWidth: 70, alignment: .trailing)
+                    }
                 }
             } compactLeading: { Image(systemName: s.symbol).foregroundStyle(s.tint) } compactTrailing: { Text(s.figure).font(.system(.body, design: .rounded, weight: .bold)).foregroundStyle(s.tint) }
             minimal: { Image(systemName: s.symbol).foregroundStyle(s.tint) }
             .keylineTint(s.tint)
+            .widgetURL(ResumeCockpit.url)
         }
     }
 }
