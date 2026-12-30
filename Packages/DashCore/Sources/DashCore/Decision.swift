@@ -79,7 +79,7 @@ public struct Lessons: Sendable {
     /// Actual minutes divided by advertised minutes.
     public var pace: [Platform: (ratio: Double, count: Int)] = [:]
     public var payoffs: [Reservation.Payoff] = []
-    /// Offers per waiting hour across all history.
+    /// Offers per watched waiting hour. Blind hours and cards seen on a trip are left out.
     public var arrival: Double
     public var offersSeen = 0
 
@@ -95,10 +95,18 @@ public struct Lessons: Sendable {
                 .map { log(min(3, max(0.33, $0.actualMinutes! / $0.minutes))) }
             if !rows.isEmpty { pace[p] = (exp(rows.reduce(0, +) / Double(rows.count + 5)), rows.count) }
         }
-        let recent = journal.offers.filter { now.timeIntervalSince($0.date) < 56 * 86400 && $0.minutes > 1 && $0.offered > 0 }
+        let candidates = journal.offers.filter { now.timeIntervalSince($0.date) < 56 * 86400 && $0.minutes > 1 && $0.offered > 0 }
+        let waitsInWindow = journal.waits.filter { now.timeIntervalSince($0.end) < 56 * 86400 && $0.end > $0.start }
+        // Same rule as Demand: only watched waiting is evidence. Imported waits have no flag and still count.
+        let watchedWaits = waitsInWindow.filter { $0.watched != false }
+        func waiting(_ date: Date) -> Bool {
+            watchedWaits.contains { $0.start.addingTimeInterval(-5) <= date && date <= $0.end.addingTimeInterval(5) }
+        }
+        // A ledger with no waits at all still teaches offer quality. Once waits exist, in-trip and blind-hour cards do not.
+        let recent = waitsInWindow.isEmpty ? candidates : candidates.filter { waiting($0.date) }
         offersSeen = recent.count
         payoffs = recent.suffix(250).map { Reservation.Payoff(net: $0.offered - $0.cost, minutes: $0.engaged) }
-        let hours = journal.waits.filter { now.timeIntervalSince($0.end) < 56 * 86400 }.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } / 3600
+        let hours = watchedWaits.reduce(0) { $0 + $1.end.timeIntervalSince($1.start) } / 3600
         arrival = (Double(recent.count) + 4.5) / (hours + 1.5)
     }
 
