@@ -166,3 +166,11 @@ let toward = ReturnEstimate(home:origin.location,start:nearby.location,finish:or
 let away = ReturnEstimate(home:origin.location,start:origin.location,finish:nearby.location,trip:linked,speed:18,extra:0.2,cost:0.1)
 precondition(toward.minutes == 0 && toward.gain > 0 && away.gain < 0 && away.hourly < toward.hourly)
 print("Smart location, private drop-area matching and ride-home rates passed")
+
+let unknownReturn = ReturnRange(home:origin.location,start:nearby.location,trip:linked,speed:18,extra:0.2,cost:0.1)
+precondition(unknownReturn.lowMinutes >= 0 && unknownReturn.highMinutes >= unknownReturn.lowMinutes)
+precondition(unknownReturn.highHourly >= unknownReturn.lowHourly)
+let fromHome = ReturnRange(home:origin.location,start:origin.location,trip:linked,speed:18,extra:0.2,cost:0)
+precondition(fromHome.lowMinutes == 0 && fromHome.highMinutes > 0)
+precondition(abs(fromHome.highHourly-linked.net*60/linked.minutes) < 0.001)
+print("Unknown destination return scenarios passed")
