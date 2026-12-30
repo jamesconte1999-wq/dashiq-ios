@@ -11,20 +11,38 @@ public enum ScreenText {
     /// Reads all text with its position. `region` is in top-left screen fractions; restricting it raises accuracy
     /// because Vision scales the region, not the whole screen, to its working size.
     public static func read(_ handler: VNImageRequestHandler, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(handler, region: region, careful: careful, imageWidth: nil, imageHeight: nil)
+        try read(makeHandler: { handler }, region: region, careful: careful, imageWidth: nil, imageHeight: nil)
     }
     public static func read(_ image: CGImage, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(VNImageRequestHandler(cgImage: image, options: [:]), region: region, careful: careful, imageWidth: image.width, imageHeight: image.height)
+        try read(makeHandler: { VNImageRequestHandler(cgImage: image, options: [:]) }, region: region, careful: careful, imageWidth: image.width, imageHeight: image.height)
     }
     public static func read(_ pixels: CVPixelBuffer, region: Box = Box(0, 0, 1, 1), careful: Bool = false) throws -> [TextBox] {
-        try read(VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]), region: region, careful: careful,
+        try read(makeHandler: { VNImageRequestHandler(cvPixelBuffer: pixels, options: [:]) }, region: region, careful: careful,
                  imageWidth: CVPixelBufferGetWidth(pixels), imageHeight: CVPixelBufferGetHeight(pixels))
     }
 
-    static func read(_ handler: VNImageRequestHandler, region: Box, careful: Bool, imageWidth: Int?, imageHeight: Int?) throws -> [TextBox] {
+    /// Accurate recognition first. If that engine cannot run, retry once with the fast model.
+    /// Fixture assertions still have to pass on whichever result is returned.
+    static func read(makeHandler: () -> VNImageRequestHandler, region: Box, careful: Bool, imageWidth: Int?, imageHeight: Int?) throws -> [TextBox] {
+        do {
+            return try recognize(makeHandler(), region: region, careful: careful, level: .accurate, imageWidth: imageWidth, imageHeight: imageHeight)
+        } catch {
+            let accurateError = error
+            let size = imageWidth.flatMap { w in imageHeight.map { "\(w)x\($0)" } } ?? "unknown"
+            let os = ProcessInfo.processInfo.operatingSystemVersion
+            print("Vision OCR retrying level=fast image=\(size) os=\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")
+            do {
+                return try recognize(makeHandler(), region: region, careful: careful, level: .fast, imageWidth: imageWidth, imageHeight: imageHeight)
+            } catch {
+                throw accurateError
+            }
+        }
+    }
+
+    static func recognize(_ handler: VNImageRequestHandler, region: Box, careful: Bool, level: VNRequestTextRecognitionLevel, imageWidth: Int?, imageHeight: Int?) throws -> [TextBox] {
         let captured = RequestFailure()
         let request = VNRecognizeTextRequest { _, error in captured.error = error }
-        request.recognitionLevel = .accurate
+        request.recognitionLevel = level
         request.usesLanguageCorrection = careful
         request.recognitionLanguages = ["en-US"]
         request.minimumTextHeight = 0
@@ -32,11 +50,11 @@ public enum ScreenText {
         do {
             try handler.perform([request])
         } catch {
-            logFailure(completion: captured.error, thrown: error, width: imageWidth, height: imageHeight, level: request.recognitionLevel)
+            logFailure(completion: captured.error, thrown: error, width: imageWidth, height: imageHeight, level: level)
             throw captured.error ?? error
         }
         if let error = captured.error {
-            logFailure(completion: error, thrown: error, width: imageWidth, height: imageHeight, level: request.recognitionLevel)
+            logFailure(completion: error, thrown: error, width: imageWidth, height: imageHeight, level: level)
             throw error
         }
         return (request.results ?? []).compactMap { item in
