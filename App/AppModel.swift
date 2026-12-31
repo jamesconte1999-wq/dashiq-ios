@@ -453,20 +453,116 @@ enum MapLayer: String, CaseIterable, Identifiable {
         updateActivity()
     }
 
+    struct Ride {
+        let destination: Point
+        let name: String
+        let tripID: UUID?
+        let stage: Stage
+        var route: RideGuide?
+        var progress: RideGuide.Progress?
+        var status = "Finding GPS…"
+        var offRoute = 0
+        var spoken: Point?
+        var stale = false
+        var ready: Bool { !stale && progress != nil && offRoute == 0 }
+    }
+    private(set) var ride: Ride?
+    private var routingRide: Task<Void, Never>?
+
+    func startRide(to point: Point, name: String) {
+        guard preferences.smartLocation else { notice = "Enable Smart location for cycling guidance."; return }
+        routingRide?.cancel(); routingRide = nil
+        ride = Ride(destination: point, name: name, tripID: trip?.id, stage: lifecycle.stage)
+        configureServices()
+        refreshRide()
+    }
+
+    func stopRide() {
+        clearRide()
+        configureServices()
+    }
+
+    private func clearRide() {
+        routingRide?.cancel(); routingRide = nil; ride = nil
+    }
+
+    private var rideFix: Point? {
+        guard case .live(let accuracy) = location.status, accuracy <= 40,
+              let fixed = location.fixed, abs(fixed.timeIntervalSinceNow) < 30 else { return nil }
+        return me
+    }
+
+    private func refreshRide() {
+        guard var ride else { return }
+        guard let here = rideFix else {
+            if !ride.stale { ride.stale = true; self.ride = ride }
+            return
+        }
+        if here.km(to: ride.destination) < 0.045 {
+            notice = "Near \(ride.name). Check the exact destination."
+            stopRide(); return
+        }
+        guard routingRide == nil else { return }
+        ride.stale = false
+        if let route = ride.route {
+            let p = route.progress(here)
+            ride.progress = p
+            if p.gap > 45 {
+                ride.offRoute += 1
+                ride.status = "Checking route…"
+                if ride.offRoute < 2 { self.ride = ride; return }
+            } else {
+                ride.offRoute = 0
+                if p.remaining - p.gap - route.endGap < 35 {
+                    ride.status = "Near route end · check destination"
+                } else if let side = p.direction, let bend = p.bend, p.ahead <= 300 {
+                    ride.status = "Route bends \(side) in \(max(10, Int((p.ahead / 10).rounded()) * 10)) m"
+                    if p.ahead <= 85, (ride.spoken?.km(to: bend) ?? 1) > 0.035,
+                       visibleCards.isEmpty, question == nil, preferences.speak, !isDemo {
+                        speech.say(ride.status)
+                        ride.spoken = bend
+                    }
+                } else { ride.status = "Follow the highlighted route" }
+                self.ride = ride; return
+            }
+        }
+        let to = ride.destination, router = analyst.router
+        ride.status = ride.route == nil ? "Finding cycle route…" : "Rerouting…"
+        ride.progress = nil; ride.route = nil; ride.offRoute = 0
+        self.ride = ride
+        routingRide = Task { [weak self] in
+            let route = await Task.detached(priority: .userInitiated) { () -> RideGuide? in
+                guard let field = router.field(to, inbound: true) else { return nil }
+                return RideGuide(raw: field.path(here), leg: field.leg(here))
+            }.value
+            guard !Task.isCancelled, let self else { return }
+            self.routingRide = nil
+            guard let route, route.progress(here).gap <= 45 else {
+                self.notice = "No connected cycle route here. Move closer to a mapped street and retry."
+                self.stopRide(); return
+            }
+            self.ride?.route = route
+            self.refreshRide()
+        }
+    }
+
     private func configureServices() {
+        if let ride, !onShift || isPaused || !preferences.smartLocation || ride.tripID != trip?.id || (ride.tripID != nil && ride.stage != lifecycle.stage) { clearRide() }
         guard !isDemo else { return }
-        location.configure(on: preferences.smartLocation && (onShift || UIApplication.shared.applicationState == .active), precise: trip != nil, background: onShift && !isPaused)
+        location.configure(on: preferences.smartLocation && (onShift || UIApplication.shared.applicationState == .active), precise: trip != nil || ride != nil, background: onShift && !isPaused)
         if !onShift { activity.end() }
     }
 
     private func moved(_ p: Point, _ speed: Double?) {
         perform(lifecycle.location(p, speed: speed, at: Date()))
+        if ride != nil { refreshRide() }
         if planned.cell != Cell(p) { replan() }
         noteWaiting()
     }
     private func tick() {
         let now = Date()
         perform(lifecycle.tick(now))
+        if ride != nil, rideFix == nil { refreshRide() }
         noteWaiting()
         if let undo, undo.until < now { self.undo = nil }
         cards.removeAll { c in c.gone.map { now.timeIntervalSince($0) > 600 } ?? false }
@@ -507,7 +603,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
                     let homeward: Point? = p.mode == .home ? h : nil
                     advice = Positioning.advise(here: at, name: name, candidates: spots, demand: demand, router: a.router, payoffs: lessons.blended(p.target), speed: p.speed,
                                                 costPerKM: p.costPerKM, minutesLeft: left, idle: idle, home: homeward, now: now)
-                    if let to = advice?.place { guide = a.router.path(at, to.point) }
+                    if let to = advice?.place { guide = a.router.field(at)?.path(to.point) ?? [] }
                 }
                 let here: OfferRate? = at.map { demand.rate(at: $0, on: now) }
                 return Plan(lessons: lessons, demand: demand, spots: spots, advice: advice, here: here, heat: Self.heat(layer, j, demand, spots, now), guide: guide, worth: lessons.worth(target: p.target))
@@ -551,6 +647,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
     // MARK: Saving
 
     private func changed() {
+        if let ride, ride.tripID != trip?.id || (ride.tripID != nil && ride.stage != lifecycle.stage) { stopRide() }
         lessons = Lessons(journal, preferences: preferences, now: Date())
         persist(); updateActivity()
     }
@@ -594,6 +691,7 @@ enum MapLayer: String, CaseIterable, Identifiable {
 
     #if DEBUG || targetEnvironment(simulator)
     func load(_ sample: Sample) {
+        clearRide()
         isDemo = true
         store = Store(ephemeral: true)
         journal = sample.journal; preferences = sample.preferences; lifecycle = sample.lifecycle; home = sample.home

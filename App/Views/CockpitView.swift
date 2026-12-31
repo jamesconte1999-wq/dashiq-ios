@@ -186,22 +186,24 @@ struct WaitingCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !model.capture.isLive { CaptureWarning() }
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.advice?.headline ?? "Waiting for offers").font(.title2.bold()).foregroundStyle(model.advice?.kind == .move ? Ink.lime : Ink.text)
-                    Text(model.advice?.detail ?? "Turn on location for advice on where to wait.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+            if let ride = model.ride { RidePanel(ride: ride) } else {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(model.advice?.headline ?? "Waiting for offers").font(.title2.bold()).foregroundStyle(model.advice?.kind == .move ? Ink.lime : Ink.text)
+                        Text(model.advice?.detail ?? "Turn on location for advice on where to wait.").font(.subheadline).foregroundStyle(Ink.soft).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    ModeButton(action: openMode)
                 }
-                Spacer(minLength: 0)
-                ModeButton(action: openMode)
-            }
-            HStack {
-                Metric("waiting", model.waitingSince.map { Format.clock(now.timeIntervalSince($0)) } ?? "–")
-                Metric("offer in 10 min", model.here.map { "\(Int($0.chance(within: 10) * 100))%" } ?? "–")
-                Metric("worth waiting for", "\(Format.dollars(model.worth))/h", tint: Ink.lime)
-            }
-            if let advice = model.advice, advice.kind == .move, let place = advice.place {
-                HStack(spacing: 8) { Tag(advice.evidence.rawValue, "chart.bar.fill", tint: Ink.sky); Tag("\(Int(advice.certainty * 100))% sure", "dial.medium.fill", tint: Ink.sky) }
-                BigButton("Cycle to \(place.name)", "arrow.triangle.turn.up.right.diamond.fill") { DriverApps.cycle(to: place.point, name: place.name) }
+                HStack {
+                    Metric("waiting", model.waitingSince.map { Format.clock(now.timeIntervalSince($0)) } ?? "–")
+                    Metric("offer in 10 min", model.here.map { "\(Int($0.chance(within: 10) * 100))%" } ?? "–")
+                    Metric("worth waiting for", "\(Format.dollars(model.worth))/h", tint: Ink.lime)
+                }
+                if let advice = model.advice, advice.kind == .move, let place = advice.place {
+                    HStack(spacing: 8) { Tag(advice.evidence.rawValue, "chart.bar.fill", tint: Ink.sky); Tag("\(Int(advice.certainty * 100))% sure", "dial.medium.fill", tint: Ink.sky) }
+                    BigButton("Cycle to \(place.name)", "arrow.triangle.turn.up.right.diamond.fill") { model.startRide(to: place.point, name: place.name) }
+                }
             }
             HStack(spacing: 10) {
                 driver(.doorDash, "Dasher"); driver(.uber, "Uber")
@@ -278,7 +280,7 @@ struct TripCard: View {
                     Spacer()
                     Text(Format.money(trip.offered)).font(.figure(26)).foregroundStyle(Ink.lime)
                 }
-                StageTrack(stage: stage)
+                if let ride = model.ride { RidePanel(ride: ride) } else { StageTrack(stage: stage) }
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(trip.title).font(.headline).foregroundStyle(Ink.text).lineLimit(2)
@@ -297,8 +299,8 @@ struct TripCard: View {
                 if model.question == .completed { Text("It looks like you have finished. Is it delivered?").font(.subheadline.weight(.semibold)).foregroundStyle(Ink.amber) }
                 next(stage)
                 HStack(spacing: 10) {
-                    if let to = stage == .toPickup ? trip.pickup : trip.dropoff, stage != .atPickup {
-                        BigButton(stage == .toPickup ? "Directions" : "Drop area", "arrow.triangle.turn.up.right.diamond.fill", .quiet) { DriverApps.cycle(to: to, name: stage == .toPickup ? trip.title : "Drop area") }
+                    if model.ride == nil, let to = stage == .toPickup ? trip.pickup : trip.dropoff, stage != .atPickup {
+                        BigButton(stage == .toPickup ? "Directions" : "Drop area", "arrow.triangle.turn.up.right.diamond.fill", .quiet) { model.startRide(to: to, name: stage == .toPickup ? trip.title : "Estimated drop area") }
                     }
                     Menu {
                         ForEach([Stage.toPickup, .atPickup, .toDropoff], id: \.self) { s in Button(heading(s)) { model.reached(s) } }
@@ -332,5 +334,34 @@ struct StageTrack: View {
                 }
             }
         }.accessibilityElement().accessibilityLabel("Step \(at + 1) of 4")
+    }
+}
+
+private struct RidePanel: View {
+    @Environment(AppModel.self) private var model
+    let ride: AppModel.Ride
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(ride.name, systemImage: "bicycle").font(.subheadline.bold()).foregroundStyle(Ink.soft).lineLimit(1)
+                Text(ride.stale ? "Waiting for accurate GPS" : ride.status)
+                    .font(.headline).foregroundStyle(Ink.lime)
+                if ride.ready, let p = ride.progress, let route = ride.route {
+                    let fraction = min(1, p.remaining / max(1, route.leg.metres))
+                    let minutes = route.leg.minutes(speed: model.preferences.speed) * fraction
+                    HStack(spacing: 5) {
+                        Text(Format.km(p.remaining / 1000))
+                        Text("· ETA")
+                        Text(Date().addingTimeInterval(minutes * 60), style: .time)
+                        Text("· \(Int(route.leg.climb.rounded())) m total climb")
+                    }.font(.caption.weight(.semibold)).foregroundStyle(Ink.text).lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }
+            Spacer(minLength: 0)
+            Button { model.stopRide() } label: {
+                Image(systemName: "xmark").font(.headline).foregroundStyle(Ink.text)
+                    .frame(width: 44, height: 44).background(Ink.raised, in: .circle)
+            }.accessibilityLabel("Stop cycling guidance")
+        }
     }
 }

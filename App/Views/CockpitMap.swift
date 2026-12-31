@@ -28,6 +28,15 @@ struct CockpitMap: View {
                 }
             }
             if let card, let picture = card.picture { offerMarks(card.offer, picture) }
+            else if let ride = model.ride {
+                if ride.ready, let p = ride.progress {
+                    line(p.line, Ink.lime)
+                    if let bend = p.bend, p.ahead <= 300 {
+                        Annotation("Bend", coordinate: bend.coordinate) { Pin(symbol: p.direction == "left" ? "arrow.turn.up.left" : "arrow.turn.up.right", tint: Ink.sky) }
+                    }
+                }
+                Annotation(ride.name, coordinate: ride.destination.coordinate) { Pin(symbol: "flag.fill", tint: Ink.lime) }
+            }
             else if let trip = model.trip { tripMarks(trip) }
             else if let advice = model.advice, advice.kind == .move, let to = advice.place {
                 line(model.guide, Ink.lime)
@@ -44,9 +53,10 @@ struct CockpitMap: View {
             if Date().timeIntervalSince(ownMove) > 1.2 { follow = false }
         }
         .onAppear { frame() }
+        .onChange(of: model.ride?.destination) { follow = true; frame(force: true) }
         .onChange(of: recentre) { frame(force: true) }
         .onChange(of: model.me) { if follow { frame() } }
-        .onChange(of: card?.picture) { if card != nil { frame() } }
+        .onChange(of: card?.picture) { if card != nil || follow { frame() } }
         .onChange(of: model.advice?.place) { if follow { frame() } }
         .task(id: "\(model.trip?.id.uuidString ?? "")\(model.lifecycle.stage.rawValue)\(model.trip?.pickup?.lat ?? 0)") { await loadTrip(); if model.trip != nil, follow { frame() } }
     }
@@ -80,7 +90,7 @@ struct CockpitMap: View {
         guard let trip = model.trip, let me = model.me else { tripPath = []; return }
         let to = model.lifecycle.stage == .toPickup ? trip.pickup : trip.dropoff, router = model.analyst.router
         guard let to else { tripPath = []; return }
-        tripPath = await Task.detached { router.path(me, to) }.value
+        tripPath = await Task.detached { router.field(me)?.path(to) ?? [] }.value
     }
 
     /// Frames whatever the current card is about. Panning by hand pauses this until the location button is tapped.
@@ -89,6 +99,12 @@ struct CockpitMap: View {
         if let picture = model.trip == nil ? model.visibleCards.last?.picture : nil {
             points += picture.pickups.map(\.point)
             if picture.belief.isPrecise, let end = picture.belief.centre { points.append(end) }
+        } else if model.ride != nil, let here = model.me {
+            ownMove = Date()
+            withAnimation(.easeInOut(duration: 0.5)) {
+                camera = .region(MKCoordinateRegion(center: here.coordinate, latitudinalMeters: 620, longitudinalMeters: 540))
+            }
+            return
         } else if let trip = model.trip { points += [model.lifecycle.stage == .toPickup ? trip.pickup : nil, trip.dropoff].compactMap { $0 } }
         else if let to = model.advice?.place { points.append(to.point) }
         guard let first = points.first else { return }

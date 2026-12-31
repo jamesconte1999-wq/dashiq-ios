@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0 (18), 31 December 2026
+
+Cycle to a hotspot, pickup or estimated drop area on the live map. Stop with the cross. GPS updates the remaining distance and estimated arrival, with total route climb and spoken bend hints when speech is enabled. Guidance follows offline geometry, not verified intersection instructions. Check signs and use the driver app for exact customer addresses.
+
 ## 1.0.0 (17), 31 December 2026
 
 Keep the hourly rate and payout on one line in the offer card. Show the return-trip estimate below them so it cannot squeeze the amounts.
